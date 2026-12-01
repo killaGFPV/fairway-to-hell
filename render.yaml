@@ -1,0 +1,13 @@
+# Render blueprint: New + > Blueprint, pick this repository, and the game is live at https://<name>.onrender.com
+services:
+  - type: web
+    name: fairway-to-hell
+    runtime: node
+    buildCommand: npm ci && npm run build
+    startCommand: npm run server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    # Shared courses are saved to a file. On a paid plan, keep them across restarts by uncommenting this and adding DATA_DIR=/data to envVars:
+    # disk: { name: fth-data, mountPath: /data, sizeGB: 1 }

@@ -1,0 +1,7 @@
+node_modules
+dist
+blender
+tools
+server/data
+vite.log
+vite.err

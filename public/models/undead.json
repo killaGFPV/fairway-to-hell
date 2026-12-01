@@ -1,0 +1,153 @@
+{
+ "slots": {
+  "skin": 1,
+  "skin_rot": 2,
+  "shirt": 3,
+  "shirt_dark": 4,
+  "pants": 5,
+  "pants_dark": 6,
+  "belt": 7,
+  "shoe": 8,
+  "sole": 9,
+  "eye_white": 10,
+  "pupil": 11,
+  "mouth": 12,
+  "mouth_dark": 13,
+  "tooth": 14,
+  "hair": 15,
+  "hair_dark": 16,
+  "bandage": 17,
+  "blood": 18,
+  "bone": 19,
+  "claw": 20,
+  "club_shaft": 21,
+  "club_head": 22,
+  "club_grip": 23,
+  "eye": 24,
+  "ember": 25,
+  "cloak": 26,
+  "cloak_dark": 27,
+  "fur": 28,
+  "fur_dark": 29,
+  "dark": 30
+ },
+ "fps": 24,
+ "res": {
+  "zombie": {
+   "0": 0.0145,
+   "1": 0.026,
+   "2": 0.05
+  },
+  "brute": {
+   "0": 0.0195,
+   "1": 0.035,
+   "2": 0.065
+  },
+  "crawler": {
+   "0": 0.0145,
+   "1": 0.026,
+   "2": 0.05
+  },
+  "hound": {
+   "0": 0.015,
+   "1": 0.027,
+   "2": 0.052
+  },
+  "wraith": {
+   "0": 0.016,
+   "1": 0.03,
+   "2": 0.055
+  }
+ },
+ "types": {
+  "zombie": {
+   "vs": 1.0,
+   "clips": {
+    "walk": 48,
+    "attack": 24,
+    "idle": 48
+   },
+   "parts": [
+    "m_thighL",
+    "m_shinL",
+    "m_footL",
+    "m_thighR",
+    "m_shinR",
+    "m_footR",
+    "m_torso",
+    "m_head",
+    "m_upperarmL",
+    "m_forearmL",
+    "m_upperarmR",
+    "m_forearmR"
+   ]
+  },
+  "brute": {
+   "vs": 1.45,
+   "clips": {
+    "walk": 48,
+    "attack": 24,
+    "idle": 48
+   },
+   "parts": [
+    "m_thighL",
+    "m_shinL",
+    "m_footL",
+    "m_thighR",
+    "m_shinR",
+    "m_footR",
+    "m_torso",
+    "m_head",
+    "m_upperarmL",
+    "m_forearmL",
+    "m_upperarmR",
+    "m_forearmR"
+   ]
+  },
+  "crawler": {
+   "vs": 1.0,
+   "clips": {
+    "walk": 24,
+    "attack": 24,
+    "idle": 48
+   },
+   "parts": [
+    "m_body",
+    "m_head",
+    "m_armL",
+    "m_armR"
+   ]
+  },
+  "hound": {
+   "vs": 1.0,
+   "clips": {
+    "walk": 24,
+    "attack": 24,
+    "idle": 48
+   },
+   "parts": [
+    "m_body",
+    "m_head",
+    "m_tail",
+    "m_legFL",
+    "m_legFR",
+    "m_legBL",
+    "m_legBR"
+   ]
+  },
+  "wraith": {
+   "vs": 1.0,
+   "clips": {
+    "walk": 48,
+    "attack": 24,
+    "idle": 48
+   },
+   "parts": [
+    "m_body",
+    "m_head",
+    "m_armL",
+    "m_armR"
+   ]
+  }
+ }
+}

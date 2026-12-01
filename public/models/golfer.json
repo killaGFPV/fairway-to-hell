@@ -1,0 +1,108 @@
+{
+ "name": "golfer",
+ "slots": {
+  "polo": 1,
+  "trim": 2,
+  "zip": 3,
+  "belt": 4,
+  "buckle": 5,
+  "shorts": 6,
+  "cap": 7,
+  "shoe": 8,
+  "shoe_acc": 9,
+  "glove": 10,
+  "skin": 11,
+  "hair": 12,
+  "eye": 13,
+  "mouth": 14,
+  "dark": 15,
+  "strap": 16,
+  "bag": 17,
+  "bag_trim": 18,
+  "cover": 19,
+  "metal": 20,
+  "bstrap": 21
+ },
+ "clubSlots": {
+  "grip": 1,
+  "shaft": 2,
+  "head": 3,
+  "crown": 4,
+  "accent": 5
+ },
+ "voxel": 0.065,
+ "lodRes": {
+  "0": 0.0145,
+  "1": 0.024,
+  "2": 0.04
+ },
+ "dims": {
+  "hipY": 0.78,
+  "thigh": 0.39,
+  "shin": 0.26,
+  "foot": 0.13,
+  "shoulder": 0.585,
+  "arm": 0.65
+ },
+ "kinds": {
+  "wood": {
+   "tilt": 0.8625122531784216,
+   "standDist": 1.556961764488842,
+   "L": 17,
+   "drop": 1.14,
+   "posture": 0.45
+  },
+  "iron": {
+   "tilt": 0.836016841116457,
+   "standDist": 1.5063519428928869,
+   "L": 15,
+   "drop": 1.28,
+   "posture": 0.6
+  },
+  "putter": {
+   "tilt": 0.8704748179601366,
+   "standDist": 1.6380933099434205,
+   "L": 14,
+   "drop": 0.78,
+   "posture": 0.95
+  }
+ },
+ "clips": {
+  "swing_wood": {
+   "frames": 49,
+   "top": 24,
+   "follow": 25,
+   "fps": 24,
+   "loop": false
+  },
+  "swing_iron": {
+   "frames": 49,
+   "top": 24,
+   "follow": 25,
+   "fps": 24,
+   "loop": false
+  },
+  "swing_putter": {
+   "frames": 49,
+   "top": 24,
+   "follow": 25,
+   "fps": 24,
+   "loop": false
+  },
+  "walk": {
+   "frames": 24,
+   "fps": 24,
+   "loop": true
+  },
+  "bash": {
+   "frames": 19,
+   "fps": 24,
+   "loop": false
+  },
+  "celebrate": {
+   "frames": 12,
+   "fps": 24,
+   "loop": true
+  }
+ }
+}
