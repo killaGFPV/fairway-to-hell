@@ -34,6 +34,8 @@ import { preloadModels } from './preload.js';
 import { MineSystem, StormSystem, POWERUPS, POWERUP_ORDER, rollChoices } from './powerups.js';
 import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
+import { TouchControls } from './touch.js';
+import { defaultQuality } from './device.js';
 
 // cell = terrain voxel size in metres (v0.2 halved all of these: 4x the voxel columns).
 // sub  = model voxel subdivision per axis (2 => 8x the voxels in every character and prop).
@@ -50,7 +52,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 class Game {
   constructor() {
     const params = new URLSearchParams(location.search);
-    this.qKey = params.get('q') || localStorage.getItem('fth_q') || 'high';
+    this.qKey = defaultQuality();
     if (!QUALITY[this.qKey]) this.qKey = 'high';
     this.q = QUALITY[this.qKey];
 
@@ -138,6 +140,7 @@ class Game {
     this.fromEditor = false;
     this.bindNet();
     this.bindInput();
+    this.touch = new TouchControls(this);
     window.addEventListener('resize', () => { this.resize(); if (this.vs) this.vs.pipRect = null; });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(true); });
     window.__game = this;
@@ -357,12 +360,15 @@ class Game {
       <div class="opts" id="wopts">${wopts}</div>
       <p id="wnote" style="font-size:12px;color:#a88a76;margin:2px 0 8px">${windNote}</p>
       <p style="font-size:12px;color:#a88a76">Voxel resolution &amp; effects: higher settings = more voxels, shadows and bloom.</p>
-      <div class="grid">
+      <div class="grid">${this.touch?.on ? `
+        <div><b>Drag ↔</b> aim</div><div><b>Drag ↕</b> target distance</div><div><b>SWING</b> tap 3 times: start, lock power, strike</div>
+        <div><b>BASH</b> club nearby creatures (wears your club out!)</div><div><b>Tap a club</b> to switch · <b>a shape</b> to shape the shot</div><div><b>Tap a powerup</b> to use it</div>
+        <div><b>⌖</b> re-aim at the target</div><div><b>✕</b> cancel a swing · <b>⏸</b> pause</div>` : `
         <div><b><span class="kbd">A</span> <span class="kbd">D</span></b> aim</div><div><b><span class="kbd">W</span> <span class="kbd">S</span></b> target distance</div><div><b><span class="kbd">Q</span> <span class="kbd">E</span></b> change club</div>
         <div><b><span class="kbd">Space</span></b> swing (3 clicks)</div><div><b><span class="kbd">F</span></b> bash (wears your club out!)</div><div><b><span class="kbd">T</span></b> shot shape (stinger, flop…)</div>
         <div><b><span class="kbd">1-7</span></b> use powerups</div><div><b><span class="kbd">R</span></b> re-aim at target</div>
         <div><b><span class="kbd">Esc</span> <span class="kbd">X</span></b> cancel a swing (or right-click)</div><div><b>Right-drag</b> aim with mouse</div>
-        <div><b><span class="kbd">M</span></b> mute</div><div><b><span class="kbd">Esc</span></b> pause (when not swinging)</div>
+        <div><b><span class="kbd">M</span></b> mute</div><div><b><span class="kbd">Esc</span></b> pause (when not swinging)</div>`}
       </div>`,
       [
         { label: 'TEE OFF', key: 'Enter', cb: () => this.startRun() },
@@ -860,7 +866,7 @@ class Game {
       else if (key === 'f') this.bash();
       else if (key === 'v') this.cyclePipView();
       else if (e.key === 'Tab') { e.preventDefault(); this.cyclePipTarget(); }
-      else if (key === 'r') { this.aimYaw = this.suggestAim(); this.targetAuto = true; this.targetDist = null; this.previewDirty = true; }
+      else if (key === 'r') this.reaim();
       else if (key === 'm') { this.audio.setMuted(!this.audio.muted); this.ui.toast(this.audio.muted ? 'Sound off' : 'Sound on'); }
       else if (/^[1-7]$/.test(key)) this.usePowerup(POWERUP_ORDER[+key - 1]);
     });
@@ -899,13 +905,34 @@ class Game {
     if (this.state !== 'aim' || this.swing.phase !== 'idle') return;
     const club = CLUBS[this.clubIdx], list = shapesFor(club);
     if (list.length < 2) { this.ui.toast(`${club.name}: no shot shapes`, '', 1200); return; }
-    const i = (list.indexOf(this.shapeId) + d + list.length) % list.length;
-    this.shapeId = list[i];
-    this.shapeByClub[club.id] = this.shapeId;
+    this.setShape(list[(list.indexOf(this.shapeId) + d + list.length) % list.length]);
+  }
+
+  /** Choose a shot shape for the current club (a tap on its chip, or cycling with T). */
+  setShape(id) {
+    if (this.state !== 'aim' || this.swing.phase !== 'idle') return;
+    const club = CLUBS[this.clubIdx];
+    if (!shapesFor(club).includes(id) || id === this.shapeId) return;
+    this.shapeId = id;
+    this.shapeByClub[club.id] = id;
     this.audio.click();
-    this.ui.toast(`${SHAPES[this.shapeId].name} — ${SHAPES[this.shapeId].note}`, 'gold', 2200);
+    this.ui.toast(`${SHAPES[id].name} — ${SHAPES[id].note}`, 'gold', 2200);
     this.previewDirty = true;
   }
+
+  /** Aim back at the target (R): the cup, or the corner of a dogleg. */
+  reaim() { this.aimYaw = this.suggestAim(); this.targetAuto = true; this.targetDist = null; this.previewDirty = true; }
+
+  /** Touch: turn the aim by `d` radians / change the target distance by `m` metres (what A/D and W/S do while held). */
+  nudgeAim(d) { if (this.state === 'aim' && this.swing.phase === 'idle') { this.aimYaw += d; this.previewDirty = true; } }
+  nudgeDistance(m) {
+    if (this.state !== 'aim' || this.swing.phase !== 'idle' || !this.plan) return;
+    this.targetDist = (this.targetDist ?? this.plan.target) + m;
+    this.targetAuto = false;
+    this.touchAdjust = 0.25;                                  // keep the preview fast while the finger is moving; it is polished once it stops
+    this.previewDirty = true;
+  }
+  isPutter() { return !!CLUBS[this.clubIdx].putter; }
 
   /** Hole number on the 18-hole difficulty scale (0-based). A single test hole from the editor keeps its place in its course. */
   difficultyHole() {
@@ -922,7 +949,7 @@ class Game {
 
   changeClub(d) {
     // clubs can be changed over the ball and also on the move, so the next bash can use any club in the bag (not just the one he was swinging)
-    const walking = this.state === 'walk' || (this.state === 'flight' && this.swing.phase === 'idle');     // (also while the ball is in the air: the golfer defends himself)
+    const walking = this.clubOnTheMove();
     if (!walking && (this.state !== 'aim' || this.swing.phase !== 'idle')) return;
     const onGreen = this.onGreen();
     const i = this.dur.step(this.clubIdx, d, onGreen);             // skips broken clubs, and the putter off the green
@@ -933,6 +960,22 @@ class Game {
       }
       return;
     }
+    this.useClub(i, walking);
+  }
+
+  /** True while he is on the move (or the ball is in the air and he is defending himself): a club chosen now is the one he bashes with. */
+  clubOnTheMove() { return this.state === 'walk' || (this.state === 'flight' && this.swing.phase === 'idle'); }
+
+  /** Pick a club by name (a tap on its chip). Same rules as Q/E: over the ball or on the move, never a broken club or the putter off the green. */
+  selectClub(id) {
+    const i = CLUBS.findIndex((c) => c.id === id);
+    const walking = this.clubOnTheMove();
+    if (i < 0 || i === this.clubIdx || (!walking && (this.state !== 'aim' || this.swing.phase !== 'idle'))) return;
+    if (!this.dur.isUsable(i, this.onGreen())) { this.ui.toast(CLUBS[i].putter ? 'Putter: greens only' : `${CLUBS[i].name} is broken`, 'bad', 1400); return; }
+    this.useClub(i, walking);
+  }
+
+  useClub(i, walking) {
     this.clubIdx = i;
     this.shapeId = this.shapeByClub[CLUBS[i].id] || 'normal';
     this.golfer.setClub(CLUBS[i]);
@@ -1012,18 +1055,18 @@ class Game {
         sw.holdT = 0;
       } else {
         sw.holdT = (sw.holdT || 0) + dt;
-        if (sw.holdT >= TOP_HOLD) { this.cancelSwing('Swing timed out — click again to lock power'); return; }
+        if (sw.holdT >= TOP_HOLD) { this.cancelSwing(`Swing timed out — ${this.touch?.on ? 'tap' : 'click'} again to lock power`); return; }
       }
-      const atTop = sw.value >= 1;
+      const atTop = sw.value >= 1, tc = this.touch?.on ? 'tap' : 'click';
       this.golfer.setSwing(clamp(sw.value, 0, 1));
-      this.ui.meterShow(true, atTop ? 'MAX — click now or the swing cancels' : putt ? 'Putt — click to set power' : 'Swing — click to lock power');
+      this.ui.meterShow(true, atTop ? `MAX — ${tc} now or the swing cancels` : putt ? `Putt — ${tc} to set power` : `Swing — ${tc} to lock power`);
       this.ui.meterSet(sw.value, null, ZONE, false, this.meterExtra(sw.value));
       this.updateLive(dt);
     } else if (sw.phase === 'down') {
       // normal speed far from the line, easing down inside the shaping window so there is time to place the marker
       sw.value -= dt * (putt ? sw.downSpeed : markerSpeed(sw.value, sw.downSpeed));
       this.golfer.setSwing(clamp(sw.value, 0, 1));
-      this.ui.meterShow(true, putt ? 'Putting…' : sw.clicked ? 'Strike!' : 'Click to shape the shot — early hooks, late slices');
+      this.ui.meterShow(true, putt ? 'Putting…' : sw.clicked ? 'Strike!' : `${this.touch?.on ? 'Tap' : 'Click'} to shape the shot — early hooks, late slices`);
       const err = sw.clicked ? sw.error : markerError(sw.value, sw.power);          // live: what a click RIGHT NOW would do
       this.ui.meterSet(sw.value, sw.power, ZONE, true, this.meterExtra(sw.power, err, !putt));
       this.updateLive(dt);
@@ -1720,7 +1763,8 @@ class Game {
       if (this.keys.has('w') || this.keys.has('ArrowUp')) td += 1;
       if (this.keys.has('s') || this.keys.has('ArrowDown')) td -= 1;
       const wasAdjusting = this.adjusting;
-      this.adjusting = td !== 0;
+      this.touchAdjust = Math.max(0, (this.touchAdjust || 0) - dt);
+      this.adjusting = td !== 0 || this.touchAdjust > 0;
       this.tdHold = td ? this.tdHold + dt : 0;
       if (td && this.plan) {
         const putt = !!CLUBS[this.clubIdx].putter;
@@ -1968,7 +2012,8 @@ class Game {
     ui.set('sc', ui.el.score, `${this.score} pts`);
     const w = this.curWind, base = this.hole.wind;
     const modeLbl = (WIND_MODES.find((m) => m.id === base.mode) || { label: 'Custom' }).label;
-    ui.set('wt', ui.el.windTxt, base.mode === 'off' ? 'Calm' : `${w.speed.toFixed(1)} m/s · ${modeLbl}`);
+    const wt = base.mode === 'off' ? 'Calm' : `${w.speed.toFixed(1)} m/s<span class="wd"> · ${modeLbl}</span>`;      // (a phone shows just the speed)
+    if (ui.cache.wt !== wt) { ui.cache.wt = wt; ui.el.windTxt.innerHTML = wt; }
     const wop = base.mode === 'off' ? '0.25' : '1';
     if (ui.cache.wop !== wop) { ui.cache.wop = wop; ui.el.windArrow.style.opacity = wop; }
     const rel = Math.atan2(w.x, w.z) - this.aimYaw;
@@ -1988,19 +2033,24 @@ class Game {
 
     // hint
     let hint = '';
-    const sw = this.swing;
+    const sw = this.swing, T = this.touch?.on;
     if (this.state === 'aim') {
-      if (sw.phase === 'idle') hint = `<span class="kbd">A</span>/<span class="kbd">D</span> aim · <span class="kbd">W</span>/<span class="kbd">S</span> distance · <span class="kbd">Space</span> swing · <span class="kbd">T</span> shot shape · <span class="kbd">F</span> bash · <span class="kbd">1-7</span> powerups${this.vs ? ' · <span class="kbd">V</span> rival view' + (this.vs.remotes.size > 1 ? ' · <span class="kbd">Tab</span> next golfer' : '') : ''}`;
-      else if (sw.phase === 'back') hint = `Click when the power reaches the <b style="color:#ffc15a">gold tick</b> for your target distance · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel`;
-      else if (sw.phase === 'down') hint = (CLUBS[this.clubIdx].putter ? 'Putting…' : `<b style="color:#7ab8ff">early = hook</b> · <b style="color:#7dff9a">white line = straight</b> · <b style="color:#ff8a60">late = slice</b>`) + ` · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel · <span class="kbd">F</span> cancel &amp; bash`;
-    } else if (this.state === 'intro') hint = '<span class="kbd">Space</span> skip fly-over';
-    else if (this.state === 'walk') hint = 'Hurry… something is following you. <span class="kbd">Q</span>/<span class="kbd">E</span> pick a club to bash with · <span class="kbd">F</span> bash';
+      if (sw.phase === 'idle') hint = T
+        ? `Drag <b>left/right</b> to aim · <b>up/down</b> for distance · tap <b>SWING</b>${this.vs ? ' · tap the rival window to change its view' : ''}`
+        : `<span class="kbd">A</span>/<span class="kbd">D</span> aim · <span class="kbd">W</span>/<span class="kbd">S</span> distance · <span class="kbd">Space</span> swing · <span class="kbd">T</span> shot shape · <span class="kbd">F</span> bash · <span class="kbd">1-7</span> powerups${this.vs ? ' · <span class="kbd">V</span> rival view' + (this.vs.remotes.size > 1 ? ' · <span class="kbd">Tab</span> next golfer' : '') : ''}`;
+      else if (sw.phase === 'back') hint = T
+        ? `Tap <b>POWER</b> when the bar reaches the <b style="color:#ffc15a">gold tick</b> · ✕ cancel`
+        : `Click when the power reaches the <b style="color:#ffc15a">gold tick</b> for your target distance · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel`;
+      else if (sw.phase === 'down') hint = (CLUBS[this.clubIdx].putter ? 'Putting…' : `<b style="color:#7ab8ff">early = hook</b> · <b style="color:#7dff9a">white line = straight</b> · <b style="color:#ff8a60">late = slice</b>`) + (T ? ' · tap <b>STRIKE</b> · ✕ cancel' : ` · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel · <span class="kbd">F</span> cancel &amp; bash`);
+    } else if (this.state === 'intro') hint = T ? 'Tap to skip the fly-over' : '<span class="kbd">Space</span> skip fly-over';
+    else if (this.state === 'walk') hint = T ? 'Hurry… something is following you. Tap a club to bash with · <b>BASH</b>' : 'Hurry… something is following you. <span class="kbd">Q</span>/<span class="kbd">E</span> pick a club to bash with · <span class="kbd">F</span> bash';
     else if (this.state === 'holeout' && this.vs?.waitText) hint = this.vs.waitText;
     else if (this.state === 'flight') {
       const gp = this.golfer.root.position;
-      if (this.enemies.nearest(gp.x, gp.z, 9)) hint = '<b style="color:#ff6a5a">⚠ Creatures are on your golfer!</b> press <span class="kbd">F</span> to bash';
+      if (this.enemies.nearest(gp.x, gp.z, 9)) hint = '<b style="color:#ff6a5a">⚠ Creatures are on your golfer!</b> ' + (T ? 'tap <b>BASH</b>' : 'press <span class="kbd">F</span> to bash');
     }
     ui.hint(hint);
+    this.touch?.update();
 
     ui.setClubHealth(this.clubIdx, this.dur.wear, this.dur.broken, !this.onGreen());
     ui.setPowerups(this.inv, { ...this.armed, explosive: this.armed.explosive || this.ballMods.explosive }, this.storm.active);
@@ -2065,7 +2115,7 @@ class Game {
 // The characters are modelled and animated in Blender (see /blender): fetch them before the game starts.
 const boot = document.getElementById('boot');
 try {
-  const qk = new URLSearchParams(location.search).get('q') || localStorage.getItem('fth_q') || 'high';
+  const qk = defaultQuality();
   const gl = new URLSearchParams(location.search).get('glod');        // ?glod=0|1|2 forces the golfer's level of detail (testing)
   const lvq = new URLSearchParams(location.search).get('lv');         // ?lv=0,1,2 forces which creature levels load (testing)
   await preloadModels(qk, gl === null ? undefined : +gl, lvq ? lvq.split(',').map(Number) : undefined);

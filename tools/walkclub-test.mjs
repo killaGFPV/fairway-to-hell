@@ -11,7 +11,7 @@ function extract(name) {
   while (depth > 0 && i < src.length) { const ch = src[i++]; if (ch === '{') depth++; else if (ch === '}') depth--; }
   return src.slice(m.index + 1, i);
 }
-const methods = new Function('CLUBS', `return ({\n${extract('changeClub')}\n});`)(CLUBS);
+const methods = new Function('CLUBS', `return ({\n${['changeClub', 'clubOnTheMove', 'selectClub', 'useClub'].map(extract).join(',\n')}\n});`)(CLUBS);
 
 let fails = 0;
 const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); if (!ok) fails++; };
@@ -67,6 +67,34 @@ for (const [st, ph] of [['aim', 'back'], ['aim', 'down'], ['holeout', 'idle'], [
   g.dur.broken.add(CLUBS[6].id);
   g.changeClub(1);
   check('a broken club is skipped while walking', g.clubIdx === 7 || !g.dur.broken.has(CLUBS[g.clubIdx].id));
+}
+// ---- tapping a club chip (touch): selectClub() follows the same rules as Q/E
+{
+  const { g, log } = game('walk');
+  g.selectClub('7I');
+  check('tapping a chip on the move selects that club directly', CLUBS[g.clubIdx].id === '7I' && log.stance === 0 && log.toasts.at(-1) === CLUBS[g.clubIdx].name);
+  const { g: a, log: la } = game('aim');
+  a.selectClub('DR');
+  check('over the ball it selects the club and re-poses the golfer', CLUBS[a.clubIdx].id === 'DR' && la.stance === 1 && a.previewDirty);
+  a.selectClub('DR');
+  check('tapping the club already in his hands does nothing', la.clubs.length === 1);
+  a.selectClub('XX');
+  check('an unknown chip is ignored', la.clubs.length === 1);
+  const { g: p, log: lp } = game('aim');
+  p.selectClub('PT');
+  check('the putter chip is refused away from the green (with a reason)', p.clubIdx === 5 && lp.toasts.at(-1) === 'Putter: greens only');
+  const { g: gr } = game('aim', 'idle', true);
+  gr.selectClub('PT');
+  check('...and works on the green', CLUBS[gr.clubIdx].putter === true);
+  const { g: b, log: lb } = game('aim');
+  b.dur.broken.add('3W');
+  b.selectClub('3W');
+  check('a broken club cannot be tapped in', b.clubIdx === 5 && /broken/.test(lb.toasts.at(-1)));
+  for (const [st, ph] of [['aim', 'back'], ['aim', 'down'], ['holeout', 'idle'], ['intro', 'idle']]) {
+    const { g: s, log: ls } = game(st, ph);
+    s.selectClub('DR');
+    check(`no tapping clubs in state "${st}" / swing "${ph}"`, s.clubIdx === 5 && ls.clubs.length === 0);
+  }
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall walking club-selection checks passed');
 process.exit(fails ? 1 : 0);

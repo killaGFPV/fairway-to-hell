@@ -83,7 +83,7 @@ export class UI {
     const key = ids.join(',') + '|' + current;
     if (this.cache.shapes === key) return;
     this.cache.shapes = key;
-    this.el.shapeList.innerHTML = ids.map((id) => `<span class="${id === current ? 'sel' : ''}" title="${shapes[id].note}">${shapes[id].name}</span>`).join('');
+    this.el.shapeList.innerHTML = ids.map((id) => `<span data-id="${id}" class="${id === current ? 'sel' : ''}" title="${shapes[id].note}">${shapes[id].name}</span>`).join('');
   }
 
   setPowerups(inv, armed, stormOn) {

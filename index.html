@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0305" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Fairway to Hell" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/icon-180.png" />
 <title>Fairway to Hell — Apocalypse Golf</title>
 <style>
   :root {
@@ -250,6 +258,134 @@
   .sw:hover { transform: scale(1.15); } .sw.sel { border-color: var(--gold); box-shadow: 0 0 10px var(--gold); transform: scale(1.12); }
   .lk-btns { display: flex; gap: 10px; margin-top: 14px; } .lk-btns button.b { padding: 8px 14px; font-size: 14px; flex: 1; }
   .lk-note { font-size: 11px; color: #a88a76; margin-top: 8px; }
+
+  /* ---- phones & tablets ----
+     src/touch.js keeps these classes on <body>: touch (a finger is the pointer), compact (small screen: a phone), portrait (phone held upright),
+     ingame (the HUD is up), aiming / swinging (what the player is doing). Nothing below changes the desktop layout. */
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+    --sw: 104px; --bs: 70px; --panelw: 270px; --mapw: 144px; --windw: 205px; --slot: clamp(40px, calc((100vw - 640px) / 7), 60px); }
+  body.compact { --sw: 82px; --bs: 56px; --panelw: 214px; --mapw: 74px; --windw: 110px; --slot: clamp(30px, calc((100vw - 440px) / 7.4), 46px); }
+  html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  canvas#c { touch-action: none; }
+  #modal .card, .ov-card, .ov-list, .ov-scroll, #looks, .ed-left, .ed-right { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+
+  #touch { display: none; position: absolute; inset: 0; }
+  body.touch #touch { display: block; }
+  .tb { position: absolute; pointer-events: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0; padding: 0; font: inherit; font-weight: 800; letter-spacing: .06em;
+    color: var(--gold); background: rgba(40, 12, 8, .78); border: 2px solid var(--ember); border-radius: 50%; box-shadow: 0 0 14px rgba(255, 90, 30, .35); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .tb.down { background: var(--ember); color: #1a0705; transform: scale(.93); }
+  .tb.off { opacity: .4; }
+  .tb .gl { font-size: 24px; line-height: 1; }
+  .tb small { font-size: 9px; letter-spacing: .12em; font-weight: 700; opacity: .85; margin-top: 1px; }
+  .tb.sq { border-radius: 10px; width: 46px; height: 46px; }
+  .tb.ic { position: static; width: 38px; height: 38px; border-radius: 10px; font-size: 18px; }
+  #tSwing { right: calc(14px + var(--sr)); bottom: calc(14px + var(--sb)); width: var(--sw); height: var(--sw); font-size: calc(var(--sw) * .17); background: radial-gradient(circle at 35% 30%, #ff9a4a, #c4300e); color: #fff; border-color: #ffd08a; }
+  #tSwing.down { background: #ffd08a; color: #3a0d06; }
+  #tBash { right: calc(26px + var(--sw) + var(--sr)); bottom: calc(18px + var(--sb)); width: var(--bs); height: var(--bs); }
+  #tCancel { display: none; right: calc(14px + var(--sr)); bottom: calc(24px + var(--sw) + var(--sb)); width: 52px; height: 52px; border-color: var(--blood); color: #ff8a70; }
+  body.swinging #tCancel { display: flex; }
+  #tUp, #tDown, #tAuto { right: calc(10px + var(--sr)); }
+  #tUp { top: calc(300px + var(--st)); } #tDown { top: calc(352px + var(--st)); } #tAuto { top: calc(404px + var(--st)); }
+  .aimonly { display: none !important; } body.aiming .aimonly { display: flex !important; }
+  #tIcons { position: absolute; display: flex; gap: 6px; top: calc(80px + var(--st)); right: calc(var(--mapw) + 26px + var(--sr)); }
+
+  body.touch #clubList span, body.touch #shapeList span { pointer-events: auto; padding: 8px 10px; }
+  body.touch .slot { pointer-events: auto; width: var(--slot); height: calc(var(--slot) * 1.2); }
+  body.touch .slot .key, body.touch .kbd, body.touch button.b small { display: none; }
+  body.touch #powerups { right: calc(40px + var(--sw) + var(--bs) + var(--sr)); bottom: calc(14px + var(--sb)); gap: 4px; }
+  body.touch #pip { pointer-events: auto; }
+  body.touch:not(.compact) #vitals { width: 260px; }                                    /* (a tablet is 1024 wide: the wind panel would touch it) */
+  body.touch:not(.compact) { --panelw: 232px; }
+  body.touch #clubPanel { width: var(--panelw); }                                         /* (narrower on a tablet so it does not cover the golfer) */
+  body.touch #meterWrap { left: calc(var(--sl) + 14px); right: calc(var(--sr) + var(--sw) + var(--bs) + 52px); width: auto; transform: none; bottom: calc(14px + var(--sb)); }
+  body.touch #hint { left: calc(var(--panelw) + 24px + var(--sl)); right: calc(var(--sw) + var(--bs) + 52px + var(--sr)); transform: none; bottom: calc(var(--slot) * 1.2 + 26px + var(--sb)); font-size: 12px;
+    background: rgba(14, 5, 7, .62); padding: 3px 10px; border-radius: 5px; width: fit-content; margin: 0 auto; }
+  body.touch #hint:empty { display: none; }
+  body.touch.swinging #hint { left: calc(var(--sl) + 14px); bottom: calc(112px + var(--sb)); }
+  body.swinging #clubPanel, body.touch.swinging #powerups { display: none; }
+  body.touch button.b { min-height: 44px; }
+  body.touch .opt { padding: 9px 14px; }
+  body.touch .chip, body.touch .ov-btn { padding: 8px 12px; }
+  body.touch .sw { width: 34px; height: 34px; }
+  body.touch input, body.touch select, body.touch textarea { font-size: 16px !important; }      /* (iOS zooms the page into any smaller field) */
+  body.touch .pcard:hover { transform: none; }
+
+  /* a phone: everything shrinks to leave the course in view */
+  body.compact #holeCard { top: calc(6px + var(--st)); left: calc(6px + var(--sl)); min-width: 0; padding: 3px 9px; }
+  body.compact #holeCard .lbl { font-size: 8px; letter-spacing: .12em; }
+  body.compact #holeCard .name { font-size: 14px; white-space: nowrap; }
+  body.compact #holeCard .row { gap: 10px; margin-top: 0; }
+  body.compact #holeCard .val { font-size: 15px; }
+  body.compact #vitals { top: calc(6px + var(--st)); width: 150px; padding: 3px 8px; }
+  body.compact #vitals .lbl { font-size: 8px; letter-spacing: .08em; white-space: nowrap; }
+  body.compact .bar { height: 8px; margin-top: 2px; }
+  body.compact #mapWrap { top: calc(6px + var(--st)); right: calc(6px + var(--sr)); width: var(--mapw); padding: 3px; }
+  body.compact #fps { display: none; }
+  body.compact #wind { top: calc(6px + var(--st)); right: calc(var(--mapw) + 12px + var(--sr)); width: var(--windw); padding: 3px 8px; gap: 6px; }
+  body.compact #wind .lbl { font-size: 8px; }
+  body.compact #windTxt { font-size: 13px !important; white-space: nowrap; }
+  body.compact #clubPanel { left: calc(6px + var(--sl)); bottom: calc(6px + var(--sb)); width: var(--panelw); padding: 4px 8px; }
+  body.compact #clubPanel .lbl { font-size: 8px; }
+  body.compact #clubName { font-size: 16px; }
+  body.compact #durTxt { display: none; }
+  body.compact .bar.dur { margin: 2px 0; }
+  body.compact #clubList, body.compact #shapeList { margin: 3px 0; gap: 3px; }
+  body.compact #clubList span, body.compact #shapeList span { padding: 6px 7px; font-size: 11px; }
+  body.touch.compact #clubPanel .lbl { display: none; }                                  /* (the chips explain themselves; saves a quarter of the panel's height) */
+  body.compact #clubList { flex-wrap: nowrap; }
+  body.compact #clubList span { flex: 1; padding: 7px 0; text-align: center; font-size: 10.5px; }
+  body.compact #shapeList span { flex: 1 0 28%; padding: 5px 4px; text-align: center; }
+  body.compact #lieTxt, body.compact #aimInfo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.compact .wd { display: none; }                                                    /* wind: just the speed, not its description */
+  body.compact #lieTxt { font-size: 11px; } body.compact #aimInfo { font-size: 10px; }
+  body.compact #powerups { bottom: calc(8px + var(--sb)); gap: 3px; }
+  body.compact .slot { height: calc(var(--slot) * 1.15); padding-top: 2px; border-radius: 5px; }
+  body.compact .slot .ic { font-size: calc(var(--slot) * .5); line-height: calc(var(--slot) * .62); }
+  body.compact .slot .nm { display: none; }
+  body.compact .slot .cnt { font-size: 10px; top: 1px; right: 3px; }
+  body.compact .tb.sq { width: 38px; height: 38px; }
+  body.compact .tb .gl { font-size: 20px; }
+  body.compact .tb.ic { width: 34px; height: 34px; font-size: 16px; }
+  body.compact #tUp { top: calc(130px + var(--st)); } body.compact #tDown { top: calc(172px + var(--st)); } body.compact #tAuto { top: calc(214px + var(--st)); }
+  body.compact #tIcons { top: calc(50px + var(--st)); right: calc(var(--mapw) + 12px + var(--sr)); }
+  body.compact #tCancel { width: 46px; height: 46px; bottom: calc(20px + var(--sw) + var(--sb)); }
+  body.compact #meter { height: 24px; }
+  body.compact #meterTitle { margin-bottom: 2px; font-size: 10px; }
+  body.compact #meterInfo { font-size: 11px; margin: 0 2px 3px; }
+  body.compact #meterLabels { font-size: 9px; }
+  body.compact #toasts { top: calc(50px + var(--st)); }
+  body.compact .toast { padding: 4px 12px; font-size: 13px; }
+  body.compact #center { top: 34%; }
+  body.compact #centerTxt { font-size: 34px; } body.compact #centerSub { font-size: 15px; }
+  body.compact #pip { left: calc(6px + var(--sl)); top: calc(52px + var(--st)); width: min(140px, 20vw); }
+  body.compact #pipHead { font-size: 10px; padding: 2px 5px; } body.compact #pipFoot { font-size: 9px; padding: 8px 5px 2px; }
+  body.compact #board { left: calc(min(140px, 20vw) + 14px + var(--sl)); right: auto; top: calc(52px + var(--st)); width: 150px; font-size: 10px; padding: 4px 8px; }
+  body.compact #modal .card, body.compact .ov-card { padding: 12px 16px; max-height: 94vh; }
+  body.compact #modal h1 { font-size: 30px; } body.compact #modal h2 { font-size: 22px; } body.compact .ov-card h2 { font-size: 22px; }
+  body.compact #modal .sub { margin-bottom: 6px; }
+  body.compact #modal p { margin: 4px 0; font-size: 13px; }
+  body.compact .grid { grid-template-columns: 1fr; font-size: 13px; gap: 3px; }
+  body.compact .btns { gap: 8px; margin-top: 10px; }
+  body.compact button.b { font-size: 14px; padding: 8px 14px; }
+  body.compact .pcard { width: 140px; padding: 8px; } body.compact .pcard .ic { font-size: 30px; }
+  body.compact #looks { left: calc(8px + var(--sl)); width: 230px; max-height: 94vh; overflow-y: auto; padding: 10px 12px; }
+  body.compact #boot h1 { font-size: 34px; }
+
+  /* the course editor is a desktop tool; on a small screen at least let its panels stack and scroll */
+  @media (max-width: 900px) {
+    .ed-main { grid-template-columns: 1fr; overflow-y: auto; }
+    .ed-left, .ed-right { max-height: none; }
+    #edMap { max-height: 55vh; }
+    .ed-top, .ed-foot { flex-wrap: wrap; }
+    #edName { width: 160px; }
+  }
+
+  /* the game needs the width of a phone held sideways */
+  #rotate { position: fixed; inset: 0; z-index: 80; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #0b0305; color: var(--gold); font-family: Georgia, serif; font-size: 22px; text-align: center; padding: 20px; }
+  #rotate small { font: 14px "Segoe UI", sans-serif; color: #a88a76; }
+  #rotate .ph { font-size: 60px; animation: tilt 2s ease-in-out infinite; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0); } 65%, 100% { transform: rotate(-90deg); } }
+  body.touch.portrait.ingame #rotate { display: flex; }
 </style>
 </head>
 <body>
@@ -312,12 +448,14 @@
     <div id="pipFoot"></div>
   </div>
   <div id="board" class="panel hidden"></div>
+  <div id="touch"></div>
 </div>
 
 <div id="editor" class="hidden"></div>
 <div id="modal" class="hidden"><div class="card" id="modalCard"></div></div>
 <div id="ov" class="hidden"><div class="ov-card" id="ovCard"></div></div>
 <div id="looks" class="hidden"></div>
+<div id="rotate"><div class="ph">📱</div>Turn your phone sideways<small>Fairway to Hell is played in landscape. The game is paused.</small></div>
 
 <script type="module" src="/src/main.js"></script>
 </body>
