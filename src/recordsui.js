@@ -94,7 +94,8 @@ export class RecordsUI {
     this.card.innerHTML = `
       <div class="sub">leaderboards</div><h2>🏆 RECORDS</h2>
       <div class="chips" style="justify-content:center" id="recCourses">${courses.map((c) => chip(c.key === this.key, `data-key="${c.key}"`, esc(c.label))).join('')}</div>
-      <div class="ov-course"><b>${esc(info.name)}</b><small>${info.holes} holes · par ${info.par}${real ? ` · ${real.yards.toLocaleString()} yd real course` : ''} · ${head}</small></div>
+      <div class="ov-course"><b>${esc(info.name)}</b><small>${info.holes} holes · par ${info.par}${real ? ` · ${real.distance} real course` : ''} · ${head}</small></div>
+      ${real?.credit || real?.note ? `<p class="ov-help" style="margin:2px 0">${esc([real.note, real.credit].filter(Boolean).join(' '))}</p>` : ''}
       <div class="chips" style="justify-content:center">${chip(this.scope === 'device', 'data-scope="device"', '📱 This device')}${chip(this.scope === 'online', 'data-scope="online"', '🌍 Online')}</div>
       <div class="chips" style="justify-content:center">${BOARDS.map((b) => chip(this.board === b.id, `data-board="${b.id}"`, b.short)).join('')}${chip(this.board === 'holes', 'data-board="holes"', 'Holes')}</div>
       ${this.err ? `<p class="bad">${esc(this.err)}</p><p class="ov-help">The online boards live on the game server. Your rounds are always kept on this device.</p>` : ''}

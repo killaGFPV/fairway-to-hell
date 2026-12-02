@@ -19,10 +19,10 @@ const old = REAL_COURSES[0].course;
 check('a course key is eight hex digits and stable', /^[0-9a-f]{8}$/.test(courseKey(old)) && courseKey(old) === courseKey(JSON.parse(JSON.stringify(old))));
 check('renaming a course (or its holes) keeps its leaderboard', courseKey({ ...old, name: 'My copy', holes: old.holes.map((h) => ({ ...h, name: 'x' })) }) === courseKey(old));
 const mod = (f) => courseKey({ ...old, holes: old.holes.map((h, i) => (i === 4 ? f(h) : h)) });
-check('changing any hole changes the key: seed, length, par, layout, bend, lava, bunkers, trees', [(h) => ({ ...h, seed: h.seed + 1 }), (h) => ({ ...h, length: h.length - 5 }), (h) => ({ ...h, par: 4 }), (h) => ({ ...h, kind: 'hook' }), (h) => ({ ...h, side: -h.side }), (h) => ({ ...h, lava: 0.5 }), (h) => ({ ...h, bunkers: 0 }), (h) => ({ ...h, trees: 1 })].every((f) => mod(f) !== courseKey(old)));
+check('changing any hole changes the key: seed, length, par, layout, bend, lava, bunkers, trees', [(h) => ({ ...h, seed: h.seed + 1 }), (h) => ({ ...h, length: h.length - 5 }), (h) => ({ ...h, par: h.par === 4 ? 5 : 4 }), (h) => ({ ...h, kind: h.kind === 'hook' ? 'straight' : 'hook' }), (h) => ({ ...h, side: -h.side }), (h) => ({ ...h, lava: h.lava === 0.5 ? 0 : 0.5 }), (h) => ({ ...h, bunkers: h.bunkers === 0 ? 1 : 0 }), (h) => ({ ...h, trees: h.trees === 1 ? 0.5 : 1 })].every((f) => mod(f) !== courseKey(old)));
 check('the creature density and the wind setting are part of it (no easier courses on the same board)', courseKey({ ...old, enemyRate: 0.5 }) !== courseKey(old) && courseKey({ ...old, windMode: 'off' }) !== courseKey(old));
 check('a hole\'s own wind only counts in custom wind mode', courseKey({ ...old, holes: old.holes.map((h) => ({ ...h, wind: 9 })) }) === courseKey(old) && courseKey({ ...old, windMode: 'custom' }) !== courseKey({ ...old, windMode: 'custom', holes: old.holes.map((h) => ({ ...h, wind: 9 })) }));
-check('different courses, different keys', new Set(REAL_COURSES.map((r) => courseKey(r.course))).size === 4);
+check('different courses, different keys', new Set(REAL_COURSES.map((r) => courseKey(r.course))).size === REAL_COURSES.length);
 const info = courseInfo(old);
 check('course info: key, name, holes, par', info.key === courseKey(old) && info.name === old.name && info.holes === 18 && info.par === 72);
 

@@ -235,7 +235,7 @@ export class NetUI {
     const act = (key, label, cls = '') => `<button class="ov-btn ${cls}" data-act="${key}">${label}</button>`;
     const row = (kind, e, i) => {
       const meta = kind === 'online' ? `${e.holes} holes · par ${e.par} · by ${esc(e.author)} · ${ago(e.created)}`
-        : kind === 'real' ? `${e.course.holes.length} holes · par ${e.par} · ${e.yards.toLocaleString()} yd · ${windLabel(e.course)} wind<br>${esc(e.blurb)}`
+        : kind === 'real' ? `${e.course.holes.length} holes · par ${e.par} · ${e.distance} · ${windLabel(e.course)} wind<br>${esc(e.blurb)}${e.note ? `<br>${esc(e.note)}` : ''}${e.credit ? `<br>${esc(e.credit)}` : ''}`
         : `${e.holes.length} holes · par ${parTotal(e)} · saved in this browser`;
       const name = e.name;
       const main = ctx === 'pick' ? act('pick', 'USE') : ctx === 'editor' ? act('load', 'LOAD') : act('play', 'PLAY') + act('edit', 'EDIT') + act('use', 'USE');

@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function launch(url, { width = 1280, height = 720, port = 9333 + Math.floor(Math.random() * 500), extra = [] } = {}) {
   const exe = process.env.BROWSER || BROWSERS.find(existsSync);
   if (!exe) throw new Error('no Edge/Chrome found (set BROWSER)');
-  const proc = spawn(exe, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, '--user-data-dir=' + process.env.TEMP + '\\fth-prof-' + port, '--no-first-run', ...extra, 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(exe, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--remote-debugging-port=${port}`, `--window-size=${width},${height}`, '--user-data-dir=' + process.env.TEMP + '\\fth-prof-' + port + '-' + Date.now(), '--no-first-run', ...extra, 'about:blank'], { stdio: 'ignore' });
   let targets = null;
   for (let i = 0; i < 60 && !targets; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(250); } }
   const page = targets?.find((t) => t.type === 'page');

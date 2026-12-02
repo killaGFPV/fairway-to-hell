@@ -1,4 +1,5 @@
 import { sanitizeCourse } from './courses.js';
+import { OSM_DEFS } from './osmcourses.js';
 
 /**
  * Real golf courses, recreated for the apocalypse. Each is the real course's 18 pars and (approximate) yardages from its public
@@ -6,10 +7,15 @@ import { sanitizeCourse } from './courses.js';
  * (straight / dogleg / hook / sweeping curve / carry over water) and the hazards follow the real hole as closely as the generator allows.
  * They are fan recreations, not copies, and are not affiliated with the clubs; edit them in the course editor like any other course.
  *
+ * The Brisbane courses (Royal Queensland, The Brisbane Golf Club, Nudgee, Pacific) are generated from OpenStreetMap hole data by
+ * tools/osm-courses.mjs (see src/osmcourses.js): their hole lengths are the mapped centrelines in metres, their layouts the shape of those centrelines, their hazards the
+ * bunkers, water and trees mapped around each hole. Hole data (c) OpenStreetMap contributors, ODbL.
+ *
  * Every hole has a fixed seed (hole number + the course id, hashed), so everybody gets the very same terrain, bunkers and trees, and the
  * course code (the editor's "Export code") carries those seeds: a saved or shared copy is the same course. Records are kept per course.
  */
-export const YARDS_TO_GAME = 0.9144 * 0.72;          // yards -> metres, then 72% so a 600-yard par 5 fits the game's longest hole
+export const METRES_TO_GAME = 0.72;                       // real metres -> game metres: 72% so a 600-yard par 5 fits the game's longest hole
+export const YARDS_TO_GAME = 0.9144 * METRES_TO_GAME;
 
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 export const seedFor = (courseId, hole) => fnv(`${courseId}:${hole}`) % 1e9;
@@ -48,26 +54,37 @@ const SAWGRASS = [
   ['Hole 16', 5, 523, 'dogleg', 1, 1.5, 1, 1.25], ['Hole 17 (Island Green)', 3, 137, 'carry', 1, 2, 0.5, 0.5], ['Hole 18', 4, 462, 'dogleg', 1, 1.5, 1, 1.25],
 ];
 
-const DEFS = [
+const INTERNATIONAL = [
   { id: 'standrews', name: 'Old Course (St Andrews)', short: 'Old Course', windMode: 'windy', holes: OLD, blurb: 'The home of golf: treeless links, double greens, the Road Hole and the Hell bunker. Windy.' },
   { id: 'augusta', name: 'Augusta National', short: 'Augusta', windMode: 'breezy', holes: AUGUSTA, blurb: 'Tall pines, fast greens and Amen Corner: water guards the 11th to 13th and the 15th and 16th.' },
   { id: 'pebble', name: 'Pebble Beach Links', short: 'Pebble Beach', windMode: 'windy', holes: PEBBLE, blurb: 'Cliffs and ocean from the 4th to the 10th, then the 17th and the seaside 18th. Windy.' },
   { id: 'sawgrass', name: 'TPC Sawgrass (Stadium)', short: 'Sawgrass', windMode: 'breezy', holes: SAWGRASS, blurb: 'Water everywhere, and the island green of the 17th.' },
 ];
 
-/** The game course for a definition: scaled yardages, fixed seeds, the course's wind and the normal creature density. */
+/** The Brisbane courses first (generated from OpenStreetMap, in metres), then the famous ones (scorecard yardages). */
+const DEFS = [...OSM_DEFS, ...INTERNATIONAL];
+const CREDIT = 'Hole data © OpenStreetMap contributors (ODbL)';
+
+/** The game course for a definition: scaled yardages or metres, fixed seeds, the course's wind and the normal creature density. */
 function build(def) {
   return sanitizeCourse({
     name: def.name, enemyRate: 1, windMode: def.windMode,
     holes: def.holes.map(([name, par, yards, kind, side, lava, bunkers, trees], i) => ({
-      name, par, kind, side, length: Math.round(yards * YARDS_TO_GAME), seed: seedFor(def.id, i + 1), lava, bunkers, trees, wind: 3,
+      name, par, kind, side, length: Math.round(yards * (def.metres ? METRES_TO_GAME : YARDS_TO_GAME)), seed: seedFor(def.id, i + 1), lava, bunkers, trees, wind: 3,
     })),
   });
 }
 
-/** [{ id, name, short, blurb, windMode, yards (real total), course }] */
-export const REAL_COURSES = DEFS.map((d) => ({
-  id: d.id, name: d.name, short: d.short, blurb: d.blurb, windMode: d.windMode,
-  yards: d.holes.reduce((a, h) => a + h[2], 0), par: d.holes.reduce((a, h) => a + h[1], 0),
-  course: build(d),
-}));
+/** [{ id, name, short, blurb, windMode, yards (real total), distance ("6,414 m" / "7,545 yd"), par, credit, note, course }] */
+export const REAL_COURSES = DEFS.map((d) => {
+  const total = d.holes.reduce((a, h) => a + h[2], 0);
+  return {
+    id: d.id, name: d.name, short: d.short, blurb: d.blurb, windMode: d.windMode,
+    yards: d.metres ? Math.round(total / 0.9144) : total,
+    distance: `${total.toLocaleString('en-US')} ${d.metres ? 'm' : 'yd'}`,
+    par: d.holes.reduce((a, h) => a + h[1], 0),
+    credit: d.metres ? CREDIT : '',
+    note: d.parInferred?.length ? (d.parInferred.length === d.holes.length ? 'Pars are not on the map: worked out from the hole lengths.' : `Pars of holes ${d.parInferred.join(', ')} worked out from their lengths.`) : '',
+    course: build(d),
+  };
+});

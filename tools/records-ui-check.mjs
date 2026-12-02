@@ -55,9 +55,9 @@ const typeInto = async (sel, text) => {
   }
 };
 /** Play out a whole round without playing it: the card, score, time and powerups as the game would hold them. */
-const finishRound = (idx, { score = 900, time = 3000, powerups = 2, kills = 5, delta = 0 } = {}) => b.eval(`(async () => {
+const finishRound = (id, { score = 900, time = 3000, powerups = 2, kills = 5, delta = 0 } = {}) => b.eval(`(async () => {
   const m = await import('/src/realcourses.js'); const g = __game;
-  g.course = m.REAL_COURSES[${idx}].course; g.vs = null;
+  g.course = m.REAL_COURSES.find((r) => r.id === ${JSON.stringify(id)}).course; g.vs = null;
   g.card = g.course.holes.map((h, i) => ({ par: h.par, strokes: h.par + (i === 0 ? ${delta} : 0) }));
   g.score = ${score}; g.roundTime = ${time}; g.powerupsUsed = ${powerups}; g.kills = ${kills}; g.holeIndex = 17;
   g.showFinal();
@@ -74,7 +74,7 @@ check('...and typing letters there does not trigger game hotkeys (R opens Record
 await pressText('RECORDS');
 await waitText('#ovCard', 'RECORDS');
 const chips = await b.eval('[...document.querySelectorAll("#recCourses .chip")].map((c) => c.textContent)');
-check('Records lists the four real courses', ['Old Course', 'Augusta', 'Pebble Beach', 'Sawgrass'].every((n) => chips.includes(n)), chips.join(', '));
+check('Records lists the eight real courses (the four Brisbane ones and the four famous ones)', ['Royal Queensland', 'Brisbane GC', 'Nudgee', 'Pacific', 'Old Course', 'Augusta', 'Pebble Beach', 'Sawgrass'].every((n) => chips.includes(n)), chips.join(', '));
 await b.sleep(800);
 check('with nothing recorded it says so', /No rounds recorded/.test(await text('#recBody')));
 check('the Records screen has a name box showing the saved name', (await b.eval('document.getElementById("recName").value')) === 'Tester');
@@ -89,7 +89,7 @@ const used = await b.eval(`(() => { const g = __game; g.inv = { heal: 2, mine: 1
 check('powerups used are counted when spent (heal, mine, storm), and a refused one (mulligan with nothing to undo) is not', JSON.stringify(used) === '[3,1,0,0,1]', used.join(','));
 
 // ---- a finished round on a real course
-await finishRound(1, { score: 900, time: 3000, powerups: 2, kills: 5 });
+await finishRound('augusta', { score: 900, time: 3000, powerups: 2, kills: 5 });
 await b.sleep(400);
 check('the round-complete screen shows time and powerups used', /50:00/.test(await text('#modalCard')) && /2 powerups used/.test(await text('#modalCard')), (await text('#modalCard')).replace(/\s+/g, ' ').slice(0, 120));
 check('...records the round under the saved name', /First round on Augusta National recorded as Tester/.test(await text('#recNote')), await text('#recNote'));
@@ -119,17 +119,17 @@ await pressText('BACK');
 check('Back from the round-complete leaderboard returns to the round summary', /YOU SURVIVED/.test(await text('#modalCard')) && await b.eval('document.getElementById("ov").classList.contains("hidden")'));
 
 // ---- a better round, and the personal best message
-await finishRound(1, { score: 1100, time: 2400, powerups: 0, kills: 9, delta: -1 });
+await finishRound('augusta', { score: 1100, time: 2400, powerups: 0, kills: 9, delta: -1 });
 await b.sleep(300);
 check('a better round announces the personal bests', /New personal best/.test(await text('#recNote')) && /fewest strokes/.test(await text('#recNote')), await text('#recNote'));
 await waitText('#recNote', 'Online ranks');
 
 // ---- no name yet: ask for it
 await b.eval('localStorage.removeItem("fth_name")');
-await finishRound(2, { score: 500, time: 4000, powerups: 4 });
+await finishRound('pebble', { score: 500, time: 4000, powerups: 4 });
 await b.sleep(300);
 check('with no name saved the round-complete screen asks for one', !!(await rect('#finalName'))?.shown && /SAVE SCORE/.test(await text('#modalCard')) && /SKIP/.test(await text('#modalCard')));
-check('...and nothing is recorded yet', !(await b.eval('!!__game.records.get(' + JSON.stringify(await b.eval('(async () => { const m = await import("/src/records.js"); const r = await import("/src/realcourses.js"); return m.courseKey(r.REAL_COURSES[2].course); })()')) + ')')));
+check('...and nothing is recorded yet', !(await b.eval('!!__game.records.get(' + JSON.stringify(await b.eval('(async () => { const m = await import("/src/records.js"); const r = await import("/src/realcourses.js"); return m.courseKey(r.REAL_COURSES.find((c) => c.id === "pebble").course); })()')) + ')')));
 await b.shot(`shots/r-name-${W}x${H}.png`);
 await pressText('SAVE SCORE');
 check('saving with an empty name asks again', !!(await rect('#finalName'))?.shown);
@@ -139,7 +139,7 @@ await b.sleep(400);
 check('a name saves the score and shows the usual summary', (await b.eval('localStorage.getItem("fth_name")')) === 'Newbie' && /recorded as Newbie/.test(await text('#recNote')), await text('#recNote'));
 await waitText('#recNote', 'Online ranks');
 await b.eval('localStorage.removeItem("fth_name")');
-await finishRound(3, {});
+await finishRound('sawgrass', {});
 await b.sleep(200);
 await pressText('SKIP');
 check('SKIP leaves the round unsaved, and says so', /not saved to the leaderboards/.test(await text('#modalCard')) && !(await btn('LEADERBOARD')));
@@ -173,16 +173,18 @@ await b.sleep(300);
 await b.eval('localStorage.setItem("fth_name", "Newbie")');
 await pressText('COURSES');
 await waitText('#ovCard', 'Real courses');
-check('the library opens on the Real courses tab with the four recreations', (await b.eval('document.querySelectorAll("#ovList .ov-row").length')) === 4 && /Old Course/.test(await text('#ovList')) && /7,\d{3} yd/.test(await text("#ovList")), (await text('#ovList')).replace(/\s+/g, ' ').slice(0, 90));
-check('each can be played, edited, used or opened on its leaderboard', await b.eval('[...document.querySelectorAll("#ovList .ov-row")[1].querySelectorAll("button")].map((x) => x.textContent).join(",")').then((s) => /PLAY/.test(s) && /EDIT/.test(s) && /USE/.test(s) && /🏆/.test(s)), '');
-await b.eval('document.querySelectorAll("#ovList .ov-row")[1].querySelector("[data-act=rec]").scrollIntoView({block:"center"})');
-await press('#ovList .ov-row:nth-child(2) [data-act="rec"]');
+check('the library opens on the Real courses tab with the eight real courses (Brisbane first, credited to OpenStreetMap)', (await b.eval('document.querySelectorAll("#ovList .ov-row").length')) === 8 && /Royal Queensland/.test(await text('#ovList')) && /OpenStreetMap/.test(await text('#ovList')) && /Old Course/.test(await text('#ovList')) && /7,\d{3} yd/.test(await text("#ovList")) && /6,\d{3} m/.test(await text("#ovList")), (await text('#ovList')).replace(/\s+/g, ' ').slice(0, 90));
+await b.shot(`shots/r-library-${W}x${H}.png`);
+const augRow = 1 + (await b.eval('[...document.querySelectorAll("#ovList .ov-row")].findIndex((r) => /Augusta/.test(r.textContent))'));
+check('each can be played, edited, used or opened on its leaderboard', await b.eval('[...document.querySelectorAll("#ovList .ov-row")[' + (augRow - 1) + '].querySelectorAll("button")].map((x) => x.textContent).join(",")').then((s) => /PLAY/.test(s) && /EDIT/.test(s) && /USE/.test(s) && /🏆/.test(s)), '');
+await b.eval('document.querySelectorAll("#ovList .ov-row")[' + (augRow - 1) + '].querySelector("[data-act=rec]").scrollIntoView({block:"center"})');
+await press(`#ovList .ov-row:nth-child(${augRow}) [data-act="rec"]`);
 await waitText('#ovCard', 'RECORDS');
 check('the 🏆 button opens that course\'s records', /Augusta National/.test(await text('#ovCard')));
 await pressText('BACK');
 await waitText('#ovCard', 'COURSE LIBRARY');
 check('...and Back returns to the library', /COURSE LIBRARY/.test(await text('#ovCard')));
-await press('#ovList .ov-row:nth-child(2) [data-act="use"]');
+await press(`#ovList .ov-row:nth-child(${augRow}) [data-act="use"]`);
 await b.sleep(300);
 check('USE selects the real course for the next round', /Augusta National/.test(await text('#modalCard')) && /18 holes/.test(await text('#modalCard')), (await text('#modalCard')).replace(/\s+/g, ' ').slice(0, 100));
 await b.eval('__game.openEditor()');

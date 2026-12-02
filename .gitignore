@@ -5,3 +5,4 @@ vite.log
 vite.err
 *.blend1
 shots
+tools/osm-cache
