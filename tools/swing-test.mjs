@@ -198,7 +198,7 @@ check('a soft shot (20% power) can still reach a strong hook by clicking right a
 }
 
 // ---- armed powerups survive a cancel (they are only consumed in strike())
-check('powerups are consumed in strike(), never at swing start (so cancelling keeps them)', /strike\(\) \{[\s\S]*?this\.inv\[k\]--/.test(src) && !/onAction\(\) \{[\s\S]*?this\.inv\[/.test(extract('onAction')));
+check('powerups are consumed in strike(), never at swing start (so cancelling keeps them)', /strike\(\) \{[\s\S]*?this\.spend\(k\)/.test(src) && /spend\(id\) \{ this\.inv\[id\]--; this\.powerupsUsed\+\+; \}/.test(src) && !/onAction\(\) \{[\s\S]*?this\.(inv\[|spend)/.test(extract('onAction')));
 
 console.log(fails ? `\n${fails} FAILED` : '\nall swing-cancel checks passed');
 process.exit(fails ? 1 : 0);

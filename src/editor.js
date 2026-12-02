@@ -5,8 +5,11 @@ import {
   LAYOUTS, LENGTH_RANGE, MAX_HOLES, randomHoleConfig, randomCourse, cloneCourse, sanitizeCourse,
   listCourses, saveCourse, deleteCourse, encodeCourse, decodeCourse, randomName, WIND_MODES,
 } from './courses.js';
+import { courseKey } from './records.js';
+import { REAL_COURSES } from './realcourses.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
+const REAL_KEYS = REAL_COURSES.map((r) => ({ key: courseKey(r.course), r }));
 const rngNow = () => mulberry32((Date.now() ^ (Math.random() * 1e9)) | 0);
 
 /** Draw a top-down map of a generated hole (tee at bottom, golfer's left = screen left). */
@@ -303,7 +306,16 @@ export class CourseEditor {
     const hole = generateHole(this.sel, 0, 1.0, { ...h, windMode: this.course.windMode });
     drawHoleMap($('#edMap', this.el), hole);
     $('#edStats', this.el).innerHTML =
-      `<b>${hole.layout}</b> · Par ${hole.par} · ${hole.length.toFixed(0)} m centre line · ${hole.ponds.length} lava · ${hole.bunkers.length} bunkers · ${hole.props.length} props · ${(performance.now() - t0).toFixed(0)} ms`;
+      `<b>${hole.layout}</b> · Par ${hole.par} · ${hole.length.toFixed(0)} m centre line · ${hole.ponds.length} lava · ${hole.bunkers.length} bunkers · ${hole.props.length} props · ${(performance.now() - t0).toFixed(0)} ms<br>${this.keyNote()}`;
+  }
+
+  /** Which leaderboards this course plays for: a real course's own, or a new set (the key follows every hole's seed, layout and hazards). */
+  keyNote() {
+    let key; try { key = courseKey(this.course); } catch { return ''; }
+    const real = REAL_KEYS.find((x) => x.key === key)?.r;
+    if (real) return `✓ Same as <b>${real.short}</b>: its leaderboards (id <code>${key}</code>)`;
+    const edited = REAL_KEYS.find((x) => x.r.course.name === this.course.name)?.r;
+    return edited ? `✎ Edited from <b>${edited.short}</b>: its own leaderboards now (id <code>${key}</code>)` : `Leaderboard id <code>${key}</code> (holes + seeds)`;
   }
 
   // ---- persistence & sharing -------------------------------------------------------------------

@@ -1,0 +1,73 @@
+import { sanitizeCourse } from './courses.js';
+
+/**
+ * Real golf courses, recreated for the apocalypse. Each is the real course's 18 pars and (approximate) yardages from its public
+ * scorecard, laid out with the game's hole generator: the yardage is scaled to fit the game's terrain (YARDS_TO_GAME), the layout
+ * (straight / dogleg / hook / sweeping curve / carry over water) and the hazards follow the real hole as closely as the generator allows.
+ * They are fan recreations, not copies, and are not affiliated with the clubs; edit them in the course editor like any other course.
+ *
+ * Every hole has a fixed seed (hole number + the course id, hashed), so everybody gets the very same terrain, bunkers and trees, and the
+ * course code (the editor's "Export code") carries those seeds: a saved or shared copy is the same course. Records are kept per course.
+ */
+export const YARDS_TO_GAME = 0.9144 * 0.72;          // yards -> metres, then 72% so a 600-yard par 5 fits the game's longest hole
+
+const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
+export const seedFor = (courseId, hole) => fnv(`${courseId}:${hole}`) % 1e9;
+
+// [name, par, yards, layout, bends toward (1 = left, -1 = right), lava (water), bunkers, trees]
+const OLD = [
+  ['Burn', 4, 376, 'straight', 1, 0.25, 1, 0], ['Dyke', 4, 453, 'straight', 1, 0, 1.25, 0], ['Cartgate Out', 4, 397, 'sweeper', 1, 0, 1, 0],
+  ['Ginger Beer', 4, 480, 'sweeper', -1, 0, 1.5, 0], ['Hole o\' Cross Out', 5, 568, 'straight', 1, 0, 1.25, 0], ['Heathery Out', 4, 412, 'dogleg', 1, 0, 1.5, 0],
+  ['High Out', 4, 390, 'dogleg', -1, 0, 1.25, 0], ['Short', 3, 175, 'straight', 1, 0, 1.5, 0], ['End', 4, 352, 'straight', 1, 0, 1, 0],
+  ['Bobby Jones', 4, 386, 'straight', 1, 0, 1.25, 0], ['High In', 3, 174, 'straight', 1, 0, 2, 0], ['Heathery In', 4, 348, 'straight', 1, 0, 1.25, 0],
+  ['Hole o\' Cross In', 4, 465, 'sweeper', 1, 0, 1.5, 0], ['Long', 5, 618, 'sweeper', -1, 0, 2, 0], ['Cartgate In', 4, 455, 'straight', 1, 0, 1.25, 0],
+  ['Corner of the Dyke', 4, 423, 'dogleg', -1, 0, 1.5, 0], ['Road', 4, 495, 'hook', -1, 0, 2, 0], ['Tom Morris', 4, 357, 'straight', 1, 0.25, 1.5, 0],
+];
+const AUGUSTA = [
+  ['Tea Olive', 4, 445, 'dogleg', -1, 0, 1, 1.5], ['Pink Dogwood', 5, 575, 'dogleg', 1, 0, 1, 1.5], ['Flowering Peach', 4, 350, 'sweeper', -1, 0, 1, 1.25],
+  ['Flowering Crab Apple', 3, 240, 'straight', 1, 0, 1.25, 1], ['Magnolia', 4, 495, 'dogleg', 1, 0, 1.25, 1.5], ['Juniper', 3, 180, 'straight', 1, 0, 1, 1],
+  ['Pampas', 4, 450, 'straight', 1, 0, 0.75, 1.75], ['Yellow Jasmine', 5, 570, 'sweeper', 1, 0, 1.5, 1.5], ['Carolina Cherry', 4, 460, 'dogleg', 1, 0, 1, 1.5],
+  ['Camellia', 4, 495, 'dogleg', 1, 0, 0.75, 1.5], ['White Dogwood', 4, 520, 'sweeper', 1, 1.5, 0.5, 1.5], ['Golden Bell', 3, 155, 'carry', 1, 1, 1, 1],
+  ['Azalea', 5, 510, 'hook', 1, 1.25, 1, 1.5], ['Chinese Fir', 4, 440, 'sweeper', -1, 0, 1.5, 1.5], ['Firethorn', 5, 550, 'carry', 1, 1.25, 1, 1.5],
+  ['Redbud', 3, 170, 'carry', 1, 1.5, 1, 1], ['Nandina', 4, 440, 'straight', 1, 0, 1.25, 1.75], ['Holly', 4, 465, 'dogleg', -1, 0, 1.5, 1.5],
+];
+const PEBBLE = [
+  ['Hole 1', 4, 380, 'straight', 1, 0, 1, 1], ['Hole 2', 5, 516, 'sweeper', 1, 0, 1, 1], ['Hole 3', 4, 404, 'straight', 1, 0.5, 1, 1],
+  ['Hole 4', 4, 331, 'dogleg', 1, 1, 1, 1], ['Hole 5', 3, 195, 'straight', 1, 1.5, 1, 0.75], ['Hole 6', 5, 523, 'dogleg', -1, 1.5, 1, 0.75],
+  ['Hole 7 (Cliffside)', 3, 106, 'carry', 1, 2, 1, 0.25], ['Hole 8', 4, 418, 'carry', 1, 2, 1, 0.5], ['Hole 9', 4, 466, 'sweeper', 1, 1.5, 1, 0.5],
+  ['Hole 10', 4, 446, 'sweeper', 1, 1.5, 1, 0.5], ['Hole 11', 4, 390, 'straight', 1, 0, 1, 1.5], ['Hole 12', 3, 202, 'straight', 1, 0, 1.25, 1.25],
+  ['Hole 13', 4, 400, 'dogleg', 1, 0, 1, 1.5], ['Hole 14', 5, 580, 'dogleg', -1, 0, 1.25, 1], ['Hole 15', 4, 397, 'straight', 1, 0, 1, 1.5],
+  ['Hole 16', 4, 403, 'straight', 1, 0, 1, 1.5], ['Hole 17', 3, 208, 'carry', 1, 1.5, 1.25, 0.5], ['Hole 18 (Seaside)', 5, 543, 'sweeper', 1, 2, 1, 0.25],
+];
+const SAWGRASS = [
+  ['Hole 1', 4, 423, 'dogleg', -1, 0.5, 1, 1.25], ['Hole 2', 5, 532, 'dogleg', 1, 0.5, 1.25, 1.25], ['Hole 3', 3, 177, 'carry', 1, 1.5, 1, 1],
+  ['Hole 4', 4, 384, 'dogleg', -1, 1, 1, 1.25], ['Hole 5', 4, 466, 'sweeper', 1, 1, 1, 1.25], ['Hole 6', 4, 393, 'dogleg', -1, 0.5, 1, 1.25],
+  ['Hole 7', 4, 442, 'straight', 1, 0.5, 1.25, 1.25], ['Hole 8', 3, 237, 'carry', 1, 1.25, 1, 1], ['Hole 9', 5, 583, 'sweeper', 1, 1, 1.25, 1.25],
+  ['Hole 10', 4, 424, 'straight', 1, 0.5, 1, 1.25], ['Hole 11', 5, 558, 'dogleg', 1, 1.5, 1, 1.25], ['Hole 12', 4, 358, 'sweeper', -1, 0.5, 1.25, 1.25],
+  ['Hole 13', 3, 181, 'carry', 1, 1.5, 1, 1], ['Hole 14', 4, 481, 'sweeper', 1, 1.25, 1, 1.25], ['Hole 15', 4, 449, 'straight', 1, 0.5, 1.25, 1.25],
+  ['Hole 16', 5, 523, 'dogleg', 1, 1.5, 1, 1.25], ['Hole 17 (Island Green)', 3, 137, 'carry', 1, 2, 0.5, 0.5], ['Hole 18', 4, 462, 'dogleg', 1, 1.5, 1, 1.25],
+];
+
+const DEFS = [
+  { id: 'standrews', name: 'Old Course (St Andrews)', short: 'Old Course', windMode: 'windy', holes: OLD, blurb: 'The home of golf: treeless links, double greens, the Road Hole and the Hell bunker. Windy.' },
+  { id: 'augusta', name: 'Augusta National', short: 'Augusta', windMode: 'breezy', holes: AUGUSTA, blurb: 'Tall pines, fast greens and Amen Corner: water guards the 11th to 13th and the 15th and 16th.' },
+  { id: 'pebble', name: 'Pebble Beach Links', short: 'Pebble Beach', windMode: 'windy', holes: PEBBLE, blurb: 'Cliffs and ocean from the 4th to the 10th, then the 17th and the seaside 18th. Windy.' },
+  { id: 'sawgrass', name: 'TPC Sawgrass (Stadium)', short: 'Sawgrass', windMode: 'breezy', holes: SAWGRASS, blurb: 'Water everywhere, and the island green of the 17th.' },
+];
+
+/** The game course for a definition: scaled yardages, fixed seeds, the course's wind and the normal creature density. */
+function build(def) {
+  return sanitizeCourse({
+    name: def.name, enemyRate: 1, windMode: def.windMode,
+    holes: def.holes.map(([name, par, yards, kind, side, lava, bunkers, trees], i) => ({
+      name, par, kind, side, length: Math.round(yards * YARDS_TO_GAME), seed: seedFor(def.id, i + 1), lava, bunkers, trees, wind: 3,
+    })),
+  });
+}
+
+/** [{ id, name, short, blurb, windMode, yards (real total), course }] */
+export const REAL_COURSES = DEFS.map((d) => ({
+  id: d.id, name: d.name, short: d.short, blurb: d.blurb, windMode: d.windMode,
+  yards: d.holes.reduce((a, h) => a + h[2], 0), par: d.holes.reduce((a, h) => a + h[1], 0),
+  course: build(d),
+}));

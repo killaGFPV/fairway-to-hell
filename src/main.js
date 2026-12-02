@@ -24,7 +24,7 @@ import { NavGrid } from './navigation.js';
 import { LATE, ZONE, markerSpeed, markerError, shapeLabel } from './swingmeter.js';
 import { ShotPlanner } from './shotplan.js';
 import { CourseEditor } from './editor.js';
-import { randomCourse, sanitizeCourse, decodeCourse, randomName, WIND_MODES } from './courses.js';
+import { randomCourse, sanitizeCourse, decodeCourse, randomName, cleanText, WIND_MODES } from './courses.js';
 import { Net, Library, settings } from './net.js';
 import { NetUI, inviteLink } from './netui.js';
 import { Scoreboard, MODES, fmtToPar } from './versus.js';
@@ -36,6 +36,8 @@ import { GameAudio } from './audio.js';
 import { UI } from './ui.js';
 import { TouchControls } from './touch.js';
 import { defaultQuality } from './device.js';
+import { RecordBook, courseInfo, cleanRecord, fmtTime, BOARDS } from './records.js';
+import { RecordsUI } from './recordsui.js';
 
 // cell = terrain voxel size in metres (v0.2 halved all of these: 4x the voxel columns).
 // sub  = model voxel subdivision per axis (2 => 8x the voxels in every character and prop).
@@ -102,6 +104,8 @@ class Game {
     this.inv = {}; this.armed = { explosive: false, hellfire: false, anchor: false };
     this.ballMods = { explosive: false, fire: false };
     this.card = [];
+    this.records = new RecordBook();                 // this device's leaderboards (see records.js)
+    this.roundTime = 0; this.powerupsUsed = 0;       // what the round's record is made of, besides the card and the score
     this.clubIdx = 0;
     this.dur = new ClubDurability();                 // club durability: bashing wears clubs out (see wearClub)
     this.shapeId = 'normal'; this.shapeByClub = {};      // chosen shot shape, remembered per club
@@ -136,6 +140,7 @@ class Game {
     this.vs = null;                                  // the multiplayer session while one is running (see "online" below)
     this.pipCam = new THREE.PerspectiveCamera(36, 1.6, 0.2, 1500);
     this.netui = new NetUI(this);
+    this.recordsUI = new RecordsUI(this);
     this.editor = new CourseEditor(this);
     this.fromEditor = false;
     this.bindNet();
@@ -354,6 +359,8 @@ class Game {
         <p style="margin:10px 0 2px">Course: <b style="color:#ffc15a">${c.name}</b> — ${c.holes.length} hole${c.holes.length > 1 ? 's' : ''}${c.random ? ' · freshly generated each round' : ' · custom'}</p>
       </div>
       <div class="tl-right">
+      <div class="lbl">Your name <small style="letter-spacing:0;text-transform:none">(leaderboards &amp; multiplayer)</small></div>
+      <input id="titleName" class="titleName" maxlength="16" spellcheck="false" placeholder="Enter your name" value="${esc(settings.name || '')}" />
       <div class="opts" id="qopts">${opts}</div>
       <div class="lbl" style="margin-top:10px">Sky</div>
       <div class="opts" id="sopts">${skyOpts}</div>
@@ -379,10 +386,14 @@ class Game {
         { label: '🌐 MULTIPLAYER', cls: 'alt', key: 'P', cb: () => this.netui.openLobby() },
         { label: '🎨 GOLFER', cls: 'alt', key: 'G', cb: () => this.openCustomizer() },
         { label: '📚 COURSES', cls: 'alt', key: 'L', cb: () => this.netui.openLibrary({ ctx: 'title' }) },
+        { label: '🏆 RECORDS', cls: 'alt', key: 'R', cb: () => this.recordsUI.open() },
         { label: '⛳ COURSE EDITOR', cls: 'alt', key: 'C', cb: () => this.openEditor() },
         { label: '🎲 NEW RANDOM COURSE', cls: 'alt', key: 'N', cb: () => { this.course = this.randomDefaultCourse(); this.showTitle(); } },
       ]);
     this.ui.el.card.classList.add('title');           // (a phone lays the title screen out differently: the buttons first, the settings beside or below)
+    const nameBox = document.getElementById('titleName');
+    nameBox.oninput = () => { settings.name = cleanText(nameBox.value, 16); };
+    nameBox.onkeydown = (e) => { if (e.key === 'Enter') nameBox.blur(); };
     document.getElementById('sopts').onclick = (e) => {
       const id = e.target.dataset?.s;
       if (!id || !SKY_PRESETS[id]) return;
@@ -496,6 +507,7 @@ class Game {
     this.seed = (Math.random() * 1e9) | 0;
     this.enemies.rate = this.course.enemyRate ?? 1;
     this.hp = this.maxHp; this.kills = 0; this.score = 0; this.inv = {}; this.card = [];
+    this.roundTime = 0; this.powerupsUsed = 0; this.skipRecord = false;
     this.dur.reset();                                // fresh set of clubs each round
     this.shapeByClub = {};
     await this.loadHole(0);
@@ -1104,7 +1116,7 @@ class Game {
     ball.anchor = this.armed.anchor;
     this.ballMods = { explosive: this.armed.explosive, fire: this.armed.hellfire };
     for (const k of ['explosive', 'hellfire', 'anchor']) {
-      if (this.armed[k]) { this.inv[k]--; this.armed[k] = false; }
+      if (this.armed[k]) { this.spend(k); this.armed[k] = false; }
     }
     this.shotPower = power;
 
@@ -1471,14 +1483,74 @@ class Game {
 
   showFinal() {
     let totPar = 0, tot = 0;
-    const rows = this.card.map((c, i) => { totPar += c.par; tot += c.strokes; const d = c.strokes - c.par; return `<tr><td>${i + 1}</td><td>${c.par}</td><td>${c.strokes}</td><td class="${d <= 0 ? 'good' : 'badc'}">${d > 0 ? '+' + d : d}</td></tr>`; }).join('');
+    const rows = this.card.map((c, i) => { totPar += c.par; tot += c.strokes; const d = c.strokes - c.par; return `<tr><td>${i + 1}</td><td>${c.par}</td><td>${c.strokes}</td><td class="${d <= 0 ? 'good' : 'badc'}">${d > 0 ? '+' + d : d}</td></tr>`; });
+    const table = (r) => `<table class="sc"><tr><th>Hole</th><th>Par</th><th>Strokes</th><th>+/-</th></tr>${r.join('')}</table>`;
+    const card = rows.length > 9 ? `<div class="sc2">${table(rows.slice(0, 9))}${table(rows.slice(9))}</div>` : table(rows);      // 18 holes: front and back nine side by side
     const d = tot - totPar;
-    this.ui.modal(`
+    const eligible = this.recordEligible();
+    const needName = eligible && !settings.name && !this.skipRecord;           // a first round on a fixed course: ask who is playing
+    const round = eligible && !needName && !this.skipRecord ? this.recordRound(tot, totPar) : null;
+    const note = needName ? `<div class="ov-form" style="max-width:340px"><label>Your name for the leaderboards<input id="finalName" maxlength="16" spellcheck="false" placeholder="Enter your name" /></label></div>`
+      : round ? `<p id="recNote" style="font-size:13px;color:#d9c4ac">${this.localRecordNote(round)}</p>`
+      : eligible ? '<p style="font-size:12px;color:#a88a76">This round was not saved to the leaderboards.</p>'
+      : this.course.random ? '<p style="font-size:12px;color:#a88a76">Random courses have no leaderboard: play a real or saved course to chase records.</p>' : '';
+    const stats = `
       <div class="sub">round complete</div><h1>YOU SURVIVED</h1>
-      <p style="font-size:20px">Final: <b class="${d <= 0 ? 'good' : 'badc'}">${tot} (${d > 0 ? '+' : ''}${d})</b> &nbsp;·&nbsp; ${this.kills} slain &nbsp;·&nbsp; ${this.score} pts</p>
-      <table class="sc"><tr><th>Hole</th><th>Par</th><th>Strokes</th><th>+/-</th></tr>${rows}</table>`,
-      this.endButtons('PLAY AGAIN'));
+      <p style="font-size:20px">Final: <b class="${d <= 0 ? 'good' : 'badc'}">${tot} (${d > 0 ? '+' : ''}${d})</b> &nbsp;·&nbsp; ${this.score} pts &nbsp;·&nbsp; ${fmtTime(this.roundTime)}</p>
+      <p>${this.kills} slain &nbsp;·&nbsp; ${this.powerupsUsed} powerup${this.powerupsUsed === 1 ? '' : 's'} used</p>
+      ${note}${card}`;
     this.state = 'summary';
+    if (needName) {
+      const save = () => {
+        const n = cleanText(document.getElementById('finalName')?.value, 16);
+        if (!n) { this.ui.toast('Type a name first', 'bad', 1500); return; }
+        settings.name = n;
+        this.showFinal();                                                       // now with a name: the round is recorded
+      };
+      this.ui.modal(stats, [{ label: 'SAVE SCORE', key: 'Enter', cb: save }, { label: 'SKIP', cls: 'alt', key: 'S', cb: () => { this.skipRecord = true; this.showFinal(); } }]);
+      const input = document.getElementById('finalName');
+      input.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+      input.focus();
+      return;
+    }
+    this.ui.modal(stats, [...this.endButtons('PLAY AGAIN'), ...(round ? [{ label: '🏆 LEADERBOARD', cls: 'alt', key: 'L', cb: () => this.recordsUI.open({ key: round.info.key, back: () => this.recordsUI.close() }) }] : [])]);
+    if (round) this.submitRecord(round);
+  }
+
+  /** Only fixed courses have leaderboards (a random course is different every round), and not a single test hole from the editor or a match. */
+  recordEligible() {
+    const c = this.course;
+    return !(c.random || this.vs || c.holeOffset !== undefined || this.card.length !== c.holes.length || this.card.some((x) => !x));
+  }
+
+  /** The finished round as a record, kept on this device under the player's name. Returns { info, rec, local } or null. */
+  recordRound(tot, totPar) {
+    let rec;
+    try {
+      rec = cleanRecord({ name: settings.name, perHole: this.card.map((x) => x.strokes), strokes: tot, par: totPar, points: this.score, powerups: this.powerupsUsed, kills: this.kills, time: this.roundTime, at: Date.now() });
+    } catch (e) { return null; }
+    const info = courseInfo(this.course);
+    return { info, rec, local: this.records.add(info, rec) };
+  }
+
+  localRecordNote({ info, rec, local }) {
+    const mine = this.records.get(info.key)?.players[rec.name.toLowerCase()];
+    const what = { strokes: 'fewest strokes', points: 'most points', time: 'fastest time', powerups: 'fewest powerups' };
+    const names = local.improved.map((id) => what[id]);
+    const first = mine?.rounds === 1;
+    let s = first ? `First round on <b>${esc(info.name)}</b> recorded as <b>${esc(rec.name)}</b>.`
+      : names.length ? `🏅 New personal best: <b>${names.join(', ')}</b>.` : 'Round saved. Your personal bests still stand.';
+    if (!first && local.holes.length) s += ` New best on hole${local.holes.length > 1 ? 's' : ''} ${local.holes.map((i) => i + 1).join(', ')}.`;
+    return s;
+  }
+
+  /** Post the round to the online leaderboards, and add the ranks to the round-complete screen when the server answers. */
+  async submitRecord({ info, rec }) {
+    const add = (html) => { const n = document.getElementById('recNote'); if (n) n.innerHTML += '<br>' + html; };
+    try {
+      const r = await this.netui.lib.postRecord(info, rec);
+      add(`🌍 Online ranks: ${BOARDS.map((b) => `${b.short} <b>#${r.ranks[b.id].rank}</b>`).join(' · ')}`);
+    } catch (e) { add(`🌍 Not posted online: ${esc(e.message)}`); }
   }
 
   // ---- combat ----------------------------------------------------------------------------------
@@ -1559,6 +1631,9 @@ class Game {
   }
 
   // ---- powerups --------------------------------------------------------------------------------
+  /** One powerup used up (they count toward the round's record: the fewer the better). */
+  spend(id) { this.inv[id]--; this.powerupsUsed++; }
+
   usePowerup(id) {
     const okState = ['aim', 'flight', 'walk', 'intro'].includes(this.state);
     if (!okState || !id) return;
@@ -1574,7 +1649,7 @@ class Game {
         else { x += Math.sin(this.aimYaw) * 1.5; z += Math.cos(this.aimYaw) * 1.5; }
         if (this.terrain.surfaceAt(x, z) === SURF.LAVA) return;
         this.mines.bury(x, z);
-        this.inv.mine--; this.audio.click(); this.ui.toast('Mine buried — mind your step', 'good', 1800);
+        this.spend('mine'); this.audio.click(); this.ui.toast('Mine buried — mind your step', 'good', 1800);
         break;
       }
       case 'explosive': case 'hellfire': case 'anchor': {
@@ -1587,17 +1662,17 @@ class Game {
       }
       case 'storm':
         if (this.storm.active) return;
-        this.storm.start(10); this.inv.storm--;
+        this.storm.start(10); this.spend('storm');
         this.ui.banner('STORM CALLED', 'smite them all'); this.audio.thunder();
         break;
       case 'heal':
         if (this.hp >= this.maxHp) { this.ui.toast('Already full health', '', 1200); return; }
-        this.hp = Math.min(this.maxHp, this.hp + 40); this.inv.heal--;
+        this.hp = Math.min(this.maxHp, this.hp + 40); this.spend('heal');
         this.audio.pickup(); this.ui.toast('+40 HP — tastes like regret', 'good', 1800);
         break;
       case 'mulligan':
         if (!this.lastShot) { this.ui.toast('Nothing to undo yet', 'bad', 1500); return; }
-        this.doMulligan(); this.inv.mulligan--;
+        this.doMulligan(); this.spend('mulligan');
         break;
       default: break;
     }
@@ -1629,8 +1704,10 @@ class Game {
     this.trackFps(rawMs, now);
     const frozen = this.paused || this.state === 'loading' || this.state === 'title' || (this.ui.modalOpen && this.state !== 'holeout' && this.state !== 'dead');
     if (this.editor.isOpen) return;        // the editor covers the screen: don't burn GPU behind it
-    if (!frozen) this.update(dt);
-    else this.updateIdleVisuals(dt);
+    if (!frozen) {
+      this.update(dt);
+      if (!this.vs && (this.state === 'aim' || this.state === 'flight' || this.state === 'walk')) this.roundTime += Math.min(rawMs / 1000, 1);      // play time: real time, not the capped game step, and not the fly-over, menus or pauses
+    } else this.updateIdleVisuals(dt);
     if (this.vs) this.vsTick(dt);          // rivals keep moving (and our pose keeps going out) even while a menu is open
     this.render();
   }

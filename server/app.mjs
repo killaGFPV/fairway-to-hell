@@ -3,6 +3,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Hub } from './hub.mjs';
 import { CourseStore } from './store.mjs';
+import { RecordStore } from './records.mjs';
 
 /**
  * The multiplayer server as middleware: the course library (HTTP, /api/courses), the room relay (WebSocket, /ws)
@@ -13,9 +14,20 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const MAX_BODY = 64 * 1024;
 const MAX_MSG = 16 * 1024;
 
-export function createApp({ dataFile = null, staticDir = null, log = () => {}, hub = null, store = null } = {}) {
+export function createApp({ dataFile = null, recordsFile = null, staticDir = null, log = () => {}, hub = null, store = null, records = null, postLimit = [30, 10 * 60 * 1000] } = {}) {
   hub = hub || new Hub({ log });
   store = store || new CourseStore(dataFile);
+  records = records || new RecordStore(recordsFile || (dataFile ? dataFile.replace(/[^/\\]*$/, 'records.json') : null));
+
+  // posting a record is limited per address (behind a proxy the first X-Forwarded-For hop is the player), so one browser cannot flood the boards
+  const posts = new Map();
+  const tooMany = (req) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '?').split(',')[0].trim();
+    const now = Date.now(), win = posts.get(ip)?.filter((t) => now - t < postLimit[1]) || [];
+    win.push(now); posts.set(ip, win);
+    if (posts.size > 5000) for (const [k, v] of posts) if (!v.some((t) => now - t < postLimit[1])) posts.delete(k);
+    return win.length > postLimit[0];
+  };
 
   const cors = (res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -34,7 +46,15 @@ export function createApp({ dataFile = null, staticDir = null, log = () => {}, h
     const token = String(req.headers['x-fth-token'] || '');
     try {
       if (req.method === 'OPTIONS') { cors(res); res.statusCode = 204; return res.end(); }
-      if (path === '/api/health') return json(res, 200, { ok: true, rooms: hub.rooms.size, courses: store.items.size });
+      if (path === '/api/health') return json(res, 200, { ok: true, rooms: hub.rooms.size, courses: store.items.size, boards: records.courses.size });
+      if (path === '/api/records' && req.method === 'GET') return json(res, 200, { courses: records.list() });
+      if (path === '/api/records' && req.method === 'POST') {
+        if (tooMany(req)) return json(res, 429, { error: 'Too many records posted: try again in a few minutes' });
+        const b = await readBody(req);
+        return json(res, 200, records.add(b.course, b.record));
+      }
+      const rm = /^\/api\/records\/([0-9a-f]{8})$/.exec(path);
+      if (rm && req.method === 'GET') { const v = records.get(rm[1]); return v ? json(res, 200, v) : json(res, 404, { error: 'No records for that course yet' }); }
       if (path === '/api/courses' && req.method === 'GET') return json(res, 200, { courses: store.list(token) });
       if (path === '/api/courses' && req.method === 'POST') {
         const b = await readBody(req);
@@ -94,6 +114,6 @@ export function createApp({ dataFile = null, staticDir = null, log = () => {}, h
     });
   }
 
-  return { hub, store, handle, attach, wss, close() { clearInterval(beat); store.flush(); wss.close(); } };
+  return { hub, store, records, handle, attach, wss, close() { clearInterval(beat); store.flush(); records.flush(); wss.close(); } };
 }
 

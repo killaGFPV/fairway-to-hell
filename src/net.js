@@ -106,6 +106,11 @@ export class Library {
   async get(id) { return this.call('/api/courses/' + encodeURIComponent(id)); }
   async publish(course, author) { return this.call('/api/courses', { method: 'POST', body: JSON.stringify({ course, author }) }); }
   async remove(id) { return this.call('/api/courses/' + encodeURIComponent(id), { method: 'DELETE' }); }
+
+  // the online leaderboards (see src/records.js)
+  async recordCourses() { return (await this.call('/api/records')).courses; }
+  async recordsFor(key) { return this.call('/api/records/' + encodeURIComponent(key)); }
+  async postRecord(course, record) { return this.call('/api/records', { method: 'POST', body: JSON.stringify({ course, record }) }); }
 }
 
 export const settings = {

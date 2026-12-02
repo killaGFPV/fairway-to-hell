@@ -9,8 +9,9 @@
     "preview": "vite preview",
     "server": "node server/server.mjs",
     "start": "vite build && node server/server.mjs",
-    "test": "node tools/versus-test.mjs && node tools/server-test.mjs && node tools/net-test.mjs && node tools/remote-test.mjs && node tools/golfer-test.mjs && node tools/undead-test.mjs && node tools/walkclub-test.mjs && node tools/pin-test.mjs",
+    "test": "node tools/versus-test.mjs && node tools/server-test.mjs && node tools/net-test.mjs && node tools/remote-test.mjs && node tools/golfer-test.mjs && node tools/undead-test.mjs && node tools/walkclub-test.mjs && node tools/pin-test.mjs && node tools/realcourses-test.mjs && node tools/records-test.mjs",
     "test:mobile": "node tools/mobile-check.mjs && node tools/editor-mobile-check.mjs",
+    "test:records": "node tools/records-ui-check.mjs && node tools/records-ui-check.mjs 844 390",
     "models": "node blender/build.mjs"
   },
   "dependencies": {

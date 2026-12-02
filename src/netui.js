@@ -2,6 +2,8 @@ import { Library, settings, serverUrls } from './net.js';
 import { MODES } from './versus.js';
 import { listCourses, saveCourse, deleteCourse, encodeCourse, decodeCourse, sanitizeCourse, cleanText } from './courses.js';
 import { WIND_MODES } from './course.js';
+import { REAL_COURSES } from './realcourses.js';
+import { courseInfo } from './records.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,7 +48,7 @@ export class NetUI {
     this.lib = new Library(settings.server);
     this.room = null; this.rooms = [];
     this.createMode = 'stroke'; this.createOpts = { creatures: true, public: true };
-    this.screen = null; this.autoJoin = null; this.libCtx = null; this.tab = 'online';
+    this.screen = null; this.autoJoin = null; this.libCtx = null; this.tab = 'real';
     this.el.addEventListener('keydown', (e) => e.stopPropagation());       // typing must not reach the game's key handlers
     const net = game.net;
     net.on('room', (m) => { this.room = m.room; if (this.isOpen && this.screen === 'room') this.renderRoom(); });
@@ -232,23 +234,27 @@ export class NetUI {
     const { ctx } = this.libCtx, local = listCourses();
     const act = (key, label, cls = '') => `<button class="ov-btn ${cls}" data-act="${key}">${label}</button>`;
     const row = (kind, e, i) => {
-      const meta = kind === 'online' ? `${e.holes} holes · par ${e.par} · by ${esc(e.author)} · ${ago(e.created)}` : `${e.holes.length} holes · par ${parTotal(e)} · saved in this browser`;
-      const name = kind === 'online' ? e.name : e.name;
+      const meta = kind === 'online' ? `${e.holes} holes · par ${e.par} · by ${esc(e.author)} · ${ago(e.created)}`
+        : kind === 'real' ? `${e.course.holes.length} holes · par ${e.par} · ${e.yards.toLocaleString()} yd · ${windLabel(e.course)} wind<br>${esc(e.blurb)}`
+        : `${e.holes.length} holes · par ${parTotal(e)} · saved in this browser`;
+      const name = e.name;
       const main = ctx === 'pick' ? act('pick', 'USE') : ctx === 'editor' ? act('load', 'LOAD') : act('play', 'PLAY') + act('edit', 'EDIT') + act('use', 'USE');
       const extra = kind === 'online'
         ? act('link', '🔗') + act('code', 'CODE') + (e.mine ? act('del', '✕', 'danger') : '')
-        : act('publish', '☁ SHARE') + act('del', '✕', 'danger');
+        : kind === 'real' ? act('rec', '🏆') + act('code', 'CODE')
+        : act('rec', '🏆') + act('publish', '☁ SHARE') + act('del', '✕', 'danger');
       return `<div class="ov-row" data-kind="${kind}" data-i="${i}"><span><b>${esc(name)}</b><small>${meta}</small></span><span class="acts">${main}${extra}</span></div>`;
     };
     const names = Object.keys(local);
-    const list = this.tab === 'online'
+    const list = this.tab === 'real' ? REAL_COURSES.map((r, i) => row('real', r, i)).join('')
+      : this.tab === 'online'
       ? (this.online === null && !this.onlineErr ? '<p class="ov-help">Loading…</p>'
         : this.onlineErr ? `<p class="bad">${esc(this.onlineErr)}</p><p class="ov-help">The shared library lives on the game server (<code>npm run dev</code> or <code>npm run server</code>).</p>`
           : this.online.length ? this.online.map((e, i) => row('online', e, i)).join('') : '<p class="ov-help">Nothing shared yet. Publish a course from the editor or the “Saved” tab.</p>')
       : (names.length ? names.map((n, i) => row('local', local[n], i)).join('') : '<p class="ov-help">No saved courses yet. Build one in the course editor and press Save.</p>');
     this.show(`
       <div class="sub">courses</div><h2>📚 COURSE LIBRARY</h2>
-      <div class="chips" style="justify-content:center"><span class="chip ${this.tab === 'online' ? 'sel' : ''}" data-tab="online">☁ Shared online</span><span class="chip ${this.tab === 'local' ? 'sel' : ''}" data-tab="local">💾 Saved in this browser</span>
+      <div class="chips" style="justify-content:center"><span class="chip ${this.tab === 'real' ? 'sel' : ''}" data-tab="real">🏌 Real courses</span><span class="chip ${this.tab === 'online' ? 'sel' : ''}" data-tab="online">☁ Shared online</span><span class="chip ${this.tab === 'local' ? 'sel' : ''}" data-tab="local">💾 Saved in this browser</span>
         <span class="chip" id="ovRefresh">↻</span></div>
       <div class="ov-list tall" id="ovList">${list}</div>
       <div class="ov-lbl" style="margin-top:12px">Load a course from a code or link</div>
@@ -266,6 +272,7 @@ export class NetUI {
 
   /** The course behind a library row (a shared one is fetched in full first). */
   async courseOf(kind, i, names) {
+    if (kind === 'real') return sanitizeCourse(REAL_COURSES[i].course);
     if (kind === 'local') return sanitizeCourse(listCourses()[names[i]]);
     const e = this.online[i];
     return sanitizeCourse((await this.lib.get(e.id)).course);
@@ -277,6 +284,11 @@ export class NetUI {
       if (act === 'del') {
         if (kind === 'local') { deleteCourse(names[i]); this.renderLibrary(); }
         else { await this.lib.remove(this.online[i].id); this.online = await this.lib.list(); this.renderLibrary(); }
+        return;
+      }
+      if (act === 'rec') {
+        const key = courseInfo(await this.courseOf(kind, i, names)).key, ctx0 = this.libCtx;
+        this.g.recordsUI.open({ key, back: () => this.openLibrary(ctx0) });
         return;
       }
       if (act === 'publish') { this.openPublish(sanitizeCourse(listCourses()[names[i]]), () => this.renderLibrary()); return; }
