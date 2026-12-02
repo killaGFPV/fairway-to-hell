@@ -5,6 +5,7 @@ import { SURF, SURF_PROPS } from './terrain.js';
 import { hexToRgb } from './util.js';
 
 const $ = (id) => document.getElementById(id);
+const HINT_MS = 3000;           // how long an on-screen instruction stays
 
 export class UI {
   constructor() {
@@ -112,7 +113,16 @@ export class UI {
     c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
   }
 
-  hint(text) { if (this.cache.hint !== text) { this.cache.hint = text; this.el.hint.innerHTML = text; } }
+  /** The on-screen instructions: shown when they change, gone after 3 seconds (the last 0.5 s is the fade). `sticky` ones (e.g. "waiting for the others") stay. */
+  hint(text, sticky = false) {
+    if (this.cache.hint === text) return;                       // unchanged: the countdown already running keeps going
+    this.cache.hint = text; this.el.hint.innerHTML = text;
+    this.el.hint.classList.remove('faded');
+    this.hintLeft = text && !sticky ? HINT_MS / 1000 - 0.5 : 0;
+  }
+
+  /** Counts the instruction's time frame by frame in real time, where a long stall (a hole loading) counts for little, so it cannot use the 3 seconds up unseen. */
+  tickHint(dt) { if (this.hintLeft > 0 && (this.hintLeft -= dt) <= 0) this.el.hint.classList.add('faded'); }
 
   damageFlash(a = 1) {
     this.el.dmg.style.opacity = String(Math.min(1, a));

@@ -42,9 +42,20 @@ if (H > W) {
   process.exit(fails ? 1 : 0);
 }
 const [sx, sy] = await centre('#hud');                                   // tap anywhere on the course: skips the fly-over
+await b.eval('window.__hl = []; new MutationObserver(() => { const h = document.getElementById("hint"); __hl.push([performance.now(), h.textContent.slice(0, 20), h.classList.contains("faded")]); }).observe(document.getElementById("hint"), { attributes: true, childList: true, subtree: true, characterData: true })');
 await tap(sx, sy);
 check('a tap skips the fly-over', await b.eval('__game.state === "aim"'), await g('state'));
-await b.sleep(2500);
+await b.waitFor('(() => { const i = __hl.findIndex((e) => e[1].startsWith("Drag to aim") && !e[2]); return i >= 0 && __hl.slice(i + 1).some((e) => e[2]); })()', 90000).catch(() => {});
+await b.sleep(700);
+// (timed inside the page, so a slow test machine cannot skew it)
+const log = await b.eval('__hl');
+const shownAt = log.find((e) => e[1].startsWith('Drag to aim') && !e[2]);
+const fadedAt = shownAt && log.find((e) => e[0] > shownAt[0] && e[2]);
+check('the instructions show when the aiming starts', !!shownAt);
+// (the countdown runs on game frames, which this slow software-rendered test machine stretches: so only 'not early' and 'does fade' are asserted here)
+check('...and fade away, not before 2.4 s', !!fadedAt && fadedAt[0] - shownAt[0] > 2400, fadedAt ? `after ${((fadedAt[0] - shownAt[0]) / 1000).toFixed(1)} s` : 'never faded');
+await b.waitFor('+getComputedStyle(document.getElementById("hint")).opacity < 0.05', 30000).catch(() => {});
+check('...and are invisible after that', (await b.eval('+getComputedStyle(document.getElementById("hint")).opacity')) < 0.05);
 await b.shot(`shots/m-aim-${W}x${H}.png`);
 
 // the controls exist, are visible and sit inside the screen
@@ -59,6 +70,17 @@ const swing = await rect('#tSwing');
 for (const sel of ['#tBash', '#tUp', '#tDown', '#tAuto', '#clubPanel', '#powerups', '#mapWrap', '#holeCard', '#vitals', '#wind', '#tIcons']) check(`${sel} does not overlap the SWING button`, !hit(await rect(sel), swing));
 const pairs = [['#holeCard', '#vitals'], ['#vitals', '#wind'], ['#holeCard', '#wind'], ['#wind', '#mapWrap'], ['#tIcons', '#mapWrap'], ['#tIcons', '#vitals'], ['#clubPanel', '#powerups'], ['#powerups', '#tBash'], ['#tAuto', '#mapWrap'], ['#tUp', '#mapWrap']];
 for (const [a, c] of pairs) check(`${a} and ${c} do not overlap`, !hit(await rect(a), await rect(c)));
+
+// the club panel and the powerups are see-through and (on a phone) small, so they do not hide the course
+const compact = await b.eval('document.body.classList.contains("compact")');
+const alpha = (sel) => b.eval(`(() => { const m = getComputedStyle(document.querySelector(${JSON.stringify(sel)})).backgroundColor.match(/[\\d.]+/g); return m.length > 3 ? +m[3] : 1; })()`);
+check('the club panel is see-through', (await alpha('#clubPanel')) <= 0.4, `alpha ${await alpha('#clubPanel')}`);
+check('the powerup slots are see-through', (await alpha('#powerups .slot')) <= 0.35, `alpha ${await alpha('#powerups .slot')}`);
+if (compact) {
+  const cp = await rect('#clubPanel'), sl = await rect('#powerups .slot');
+  check(`the club panel is small (${(cp.r - cp.l).toFixed(0)}x${(cp.b - cp.t).toFixed(0)} of ${W}x${H})`, cp.r - cp.l <= 180 && cp.b - cp.t <= H * 0.42);
+  check(`the powerup slots are small (${(sl.r - sl.l).toFixed(0)}px)`, sl.r - sl.l <= 40);
+}
 
 // drag aims, vertical drag sets the distance
 const yaw0 = await g('aimYaw');
@@ -85,11 +107,17 @@ const other = ids.filter((id, i) => i !== club0 && id !== 'PT')[2];             
 const [cx, cy] = await centre(`#clubList span[data-id="${other}"]`);
 await tap(cx, cy);
 check('tapping a club chip selects that club', (await g('clubIdx')) === ids.indexOf(other), `club ${club0} -> ${await g('clubIdx')} (tapped ${other})`);
-const shapes = await b.eval('[...document.querySelectorAll("#shapeList span")].map((s) => s.dataset.id)');
-if (shapes.length > 1) {
-  const [shx, shy] = await centre(`#shapeList span[data-id="${shapes[1]}"]`);
+const shapeSpans = await b.eval('[...document.querySelectorAll("#shapeList span")].map((s) => ({ id: s.dataset.id, shown: s.getClientRects().length > 0 }))');
+const sel0 = await g('shapeId');
+if (compact) {
+  check('a phone shows only the chosen shot shape', shapeSpans.filter((s) => s.shown).length === 1);
+  const [shx, shy] = await centre('#shapeList span.sel');
   await tap(shx, shy);
-  check('tapping a shape chip selects that shape', (await g('shapeId')) === shapes[1], await g('shapeId'));
+  check('tapping it steps to the next shape', (await g('shapeId')) !== sel0, `${sel0} -> ${await g('shapeId')}`);
+} else if (shapeSpans.length > 1) {
+  const [shx, shy] = await centre(`#shapeList span[data-id="${shapeSpans[1].id}"]`);
+  await tap(shx, shy);
+  check('tapping a shape chip selects that shape', (await g('shapeId')) === shapeSpans[1].id, await g('shapeId'));
 }
 const [ax, ay] = await centre('#tAuto'); await drag(W * 0.5, H * 0.45, 150, 0); await tap(ax, ay);
 check('the AUTO button re-aims at the target', Math.abs((await g('aimYaw')) - (await g('suggestAim()'))) < 0.02);

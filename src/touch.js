@@ -109,7 +109,12 @@ export class TouchControls {
     const g = this.g, ui = g.ui;
     const on = (el, fn) => el.addEventListener('pointerdown', (ev) => { if (!this.on) return; ev.preventDefault(); fn(ev); });
     on(ui.el.clubList, (ev) => { const id = ev.target.closest('span')?.dataset.id; if (id) g.selectClub(id); });
-    on(ui.el.shapeList, (ev) => { const id = ev.target.closest('span')?.dataset.id; if (id) g.setShape(id); });
+    on(ui.el.shapeList, (ev) => {
+      const chip = ev.target.closest('span'), id = chip?.dataset.id;
+      if (!id) return;
+      if (!chip.classList.contains('sel')) g.setShape(id);
+      else if (document.body.classList.contains('compact')) g.cycleShape(1);       // (on a phone only the chosen shape is shown: tapping it steps to the next)
+    });
     on(ui.el.powerups, (ev) => { const id = ev.target.closest('.slot')?.dataset.id; if (id) g.usePowerup(id); });
     on(ui.el.pip, (ev) => { if (ev.target.closest('#pipHead')) g.cyclePipTarget(); else g.cyclePipView(); });
   }

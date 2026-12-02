@@ -1624,6 +1624,7 @@ class Game {
     const rawMs = now - this.last;
     let dt = rawMs / 1000;
     this.last = now;
+    this.frameWall = Math.min(rawMs / 1000, 0.25);              // real time of this frame, but a long stall (a hole loading) counts for at most a quarter second
     dt = Math.min(dt, 0.05);
     this.trackFps(rawMs, now);
     const frozen = this.paused || this.state === 'loading' || this.state === 'title' || (this.ui.modalOpen && this.state !== 'holeout' && this.state !== 'dead');
@@ -2037,24 +2038,25 @@ class Game {
     ui.set('aim', ui.el.aim, aim);
 
     // hint
-    let hint = '';
+    let hint = '', sticky = false;
     const sw = this.swing, T = this.touch?.on;
     if (this.state === 'aim') {
       if (sw.phase === 'idle') hint = T
-        ? `Drag <b>left/right</b> to aim · <b>up/down</b> for distance · tap <b>SWING</b>${this.vs ? ' · tap the rival window to change its view' : ''}`
+        ? `Drag to aim · <b>▲▼</b> distance · tap <b>SWING</b>${this.vs ? ' · tap rival window: view' : ''}`
         : `<span class="kbd">A</span>/<span class="kbd">D</span> aim · <span class="kbd">W</span>/<span class="kbd">S</span> distance · <span class="kbd">Space</span> swing · <span class="kbd">T</span> shot shape · <span class="kbd">F</span> bash · <span class="kbd">1-7</span> powerups${this.vs ? ' · <span class="kbd">V</span> rival view' + (this.vs.remotes.size > 1 ? ' · <span class="kbd">Tab</span> next golfer' : '') : ''}`;
       else if (sw.phase === 'back') hint = T
-        ? `Tap <b>POWER</b> when the bar reaches the <b style="color:#ffc15a">gold tick</b> · ✕ cancel`
+        ? `Tap <b>POWER</b> at the <b style="color:#ffc15a">gold tick</b>`
         : `Click when the power reaches the <b style="color:#ffc15a">gold tick</b> for your target distance · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel`;
-      else if (sw.phase === 'down') hint = (CLUBS[this.clubIdx].putter ? 'Putting…' : `<b style="color:#7ab8ff">early = hook</b> · <b style="color:#7dff9a">white line = straight</b> · <b style="color:#ff8a60">late = slice</b>`) + (T ? ' · tap <b>STRIKE</b> · ✕ cancel' : ` · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel · <span class="kbd">F</span> cancel &amp; bash`);
+      else if (sw.phase === 'down') hint = (CLUBS[this.clubIdx].putter ? 'Putting…' : `<b style="color:#7ab8ff">early = hook</b> · <b style="color:#7dff9a">white line = straight</b> · <b style="color:#ff8a60">late = slice</b>`) + (T ? ' · tap <b>STRIKE</b>' : ` · <span class="kbd">Esc</span>/<span class="kbd">X</span> cancel · <span class="kbd">F</span> cancel &amp; bash`);
     } else if (this.state === 'intro') hint = T ? 'Tap to skip the fly-over' : '<span class="kbd">Space</span> skip fly-over';
-    else if (this.state === 'walk') hint = T ? 'Hurry… something is following you. Tap a club to bash with · <b>BASH</b>' : 'Hurry… something is following you. <span class="kbd">Q</span>/<span class="kbd">E</span> pick a club to bash with · <span class="kbd">F</span> bash';
-    else if (this.state === 'holeout' && this.vs?.waitText) hint = this.vs.waitText;
+    else if (this.state === 'walk') hint = T ? 'Something is following you · pick a club, tap <b>BASH</b>' : 'Hurry… something is following you. <span class="kbd">Q</span>/<span class="kbd">E</span> pick a club to bash with · <span class="kbd">F</span> bash';
+    else if (this.state === 'holeout' && this.vs?.waitText) { hint = this.vs.waitText; sticky = true; }       // (why nothing is happening: stays until it changes)
     else if (this.state === 'flight') {
       const gp = this.golfer.root.position;
-      if (this.enemies.nearest(gp.x, gp.z, 9)) hint = '<b style="color:#ff6a5a">⚠ Creatures are on your golfer!</b> ' + (T ? 'tap <b>BASH</b>' : 'press <span class="kbd">F</span> to bash');
+      if (this.enemies.nearest(gp.x, gp.z, 9)) hint = T ? '<b style="color:#ff6a5a">⚠ Creatures!</b> tap <b>BASH</b>' : '<b style="color:#ff6a5a">⚠ Creatures are on your golfer!</b> press <span class="kbd">F</span> to bash';
     }
-    ui.hint(hint);
+    ui.hint(hint, sticky);
+    ui.tickHint(this.paused ? 0 : this.frameWall ?? dt);
     this.touch?.update();
 
     ui.setClubHealth(this.clubIdx, this.dur.wear, this.dur.broken, !this.onGreen());
