@@ -183,7 +183,7 @@
   .ed-hole:hover { background: #2a0e12; }
   .ed-hole.sel { border-color: var(--ember); background: #3a130d; }
   #edMsg { color: var(--toxic); font-size: 12px; margin-right: 10px; }
-  #edDialog { position: absolute; inset: 0; background: rgba(5, 1, 3, .8); display: flex; align-items: center; justify-content: center; }
+  #edDialog { position: absolute; inset: 0; z-index: 10; background: rgba(5, 1, 3, .8); display: flex; align-items: center; justify-content: center; }
   .ed-card { width: min(620px, 90vw); background: #170709; border: 2px solid var(--edge); border-radius: 8px; padding: 18px; }
   .ed-card textarea { width: 100%; height: 180px; resize: vertical; font-family: Consolas, monospace; font-size: 12px; }
 
@@ -371,13 +371,83 @@
   body.compact #looks { left: calc(8px + var(--sl)); width: 230px; max-height: 94vh; overflow-y: auto; padding: 10px 12px; }
   body.compact #boot h1 { font-size: 34px; }
 
-  /* the course editor is a desktop tool; on a small screen at least let its panels stack and scroll */
-  @media (max-width: 900px) {
-    .ed-main { grid-template-columns: 1fr; overflow-y: auto; }
-    .ed-left, .ed-right { max-height: none; }
-    #edMap { max-height: 55vh; }
-    .ed-top, .ed-foot { flex-wrap: wrap; }
-    #edName { width: 160px; }
+  /* the title screen on a phone: play first, the settings after (beside the buttons when held sideways, below them when upright) */
+  body.touch #modal .card.title, body.compact #modal .card.title { display: flex; flex-direction: column; }
+  body.touch .card.title .tl-left, body.compact .card.title .tl-left { order: 1; }
+  body.touch .card.title .btns, body.compact .card.title .btns { order: 2; margin: 8px 0 12px; }
+  body.touch .card.title .tl-right, body.compact .card.title .tl-right { order: 3; }
+  @media (orientation: landscape) {
+    body.compact #modal .card.title { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr; column-gap: 18px; align-items: start; width: min(900px, 96vw); overflow: hidden; }
+    body.compact .card.title .tl-left { grid-column: 1; grid-row: 1; }
+    body.compact .card.title .btns { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; margin: 8px 0 0; align-content: start; }
+    body.compact .card.title .tl-right { grid-column: 2; grid-row: 1 / span 2; max-height: calc(94vh - 26px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+    body.compact .card.title button.b { padding: 6px; font-size: 13px; min-height: 40px; }
+    body.compact .card.title .tl-left > p:first-of-type { display: none; }                  /* (the flavour text makes way for the buttons on a short screen) */
+    body.compact .card.title h1 { font-size: 26px; }
+    body.compact .card.title .sub { margin-bottom: 2px; }
+    body.compact .card.title .btns { gap: 6px; }
+  }
+
+  /* ---- the course editor on a small screen ----
+     One panel at a time, chosen with the tabs (Holes / Map / Settings). A phone held sideways keeps the map beside the tabs; held upright it is a
+     full-width panel. The toolbars scroll sideways, with the buttons that matter (Close, Play, Test) first. Bigger screens keep the 3-column editor. */
+  .ed-tabs { display: none; }
+  #editor { padding: var(--st) var(--sr) var(--sb) var(--sl); }
+  body.touch .ed-btn { min-height: 40px; }
+  body.touch .ed-hole { padding: 11px 9px; }
+  body.touch .ed-right input[type=range] { height: 30px; }
+  body.compact .ed-tabs { display: flex; gap: 6px; padding: 6px 10px; background: rgba(20, 6, 9, .9); border-bottom: 1px solid var(--edge); }
+  body.compact .ed-tabs .ed-btn { flex: 1; padding: 6px; min-height: 34px; }
+  body.compact .ed-tabs .ed-btn.sel { background: var(--ember); color: #1a0705; border-color: var(--ember); }
+  body.compact .ed-top, body.compact .ed-foot { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 6px 10px; touch-action: pan-x; scrollbar-width: none; }
+  body.compact .ed-top > *, body.compact .ed-foot > * { flex: 0 0 auto; white-space: nowrap; }
+  body.compact .ed-spacer { display: none; }
+  body.compact .ed-title { font-size: 15px; margin-right: 4px; order: -2; }
+  body.compact #edClose { order: -4; }
+  body.compact #edSave { order: -3; }
+  body.compact #edPlay { order: -2; } body.compact #edTest { order: -1; }
+  body.compact #edName { width: 150px; font-size: 14px; }
+  body.compact #edLoad, body.compact #edEnemy, body.compact #edWind { max-width: 150px; }
+  body.compact .ed-btn { padding: 6px 10px; min-height: 36px; }
+  body.compact .ed-btn.go { font-size: 14px; padding: 6px 14px; }
+  body.compact #edMsg { margin: 0 6px; }
+  body.compact #edStats { font-size: 11px; }
+  body.compact .ed-main { display: block; position: relative; padding: 0; min-height: 0; }
+  body.compact .ed-left, body.compact .ed-center, body.compact .ed-right { display: none; position: absolute; inset: 8px 10px; overflow-y: auto; overscroll-behavior: contain; }
+  body.compact .ed-center { flex-direction: column; }
+  body.compact #editor[data-tab="holes"] .ed-left, body.compact #editor[data-tab="settings"] .ed-right { display: block; }
+  body.compact #editor[data-tab="holes"] .ed-left { display: flex; flex-direction: column; }
+  body.touch:not(.compact) .ed-left { display: flex; flex-direction: column; }
+  body.touch .ed-left > .ed-lbl:first-child, body.compact .ed-left > .ed-lbl:first-child { order: -3; }
+  body.touch .ed-acts, body.compact .ed-acts { order: -2; position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0 0 8px; background: #160a0d; border-bottom: 1px solid var(--edge); }   /* the list actions stay in reach however long the list is */
+  body.touch .ed-acts .ed-row, body.compact .ed-acts .ed-row { display: contents; }
+  body.touch .ed-acts .ed-btn, body.compact .ed-acts .ed-btn { flex: 1 1 auto; margin: 0; }
+  body.compact #editor[data-tab="map"] .ed-center { display: flex; }
+  body.compact .ed-right label { margin: 6px 0; }
+  body.compact .ed-card { padding: 10px; max-height: 94vh; overflow-y: auto; }
+  body.compact .ed-card textarea { height: 26vh; }
+  /* a finger has no hover: without this a button keeps its "hover" colours after being tapped (gold text on orange) */
+  @media (hover: none) {
+    .ed-btn:hover { background: #1c0a0d; color: var(--bone); border-color: #5a2a22; }
+    .ed-btn.hot:hover { border-color: var(--ember); color: var(--gold); }
+    .ed-btn.alt:hover { border-color: #4a6a5a; color: var(--toxic); }
+    .ed-btn.go:hover { background: linear-gradient(180deg, #7a1a0c, #3a0d06); border-color: var(--ember); color: #fff; }
+    .ed-btn:active, .ed-btn.go:active { background: var(--ember); color: #1a0705; }
+    button.b:hover { background: linear-gradient(180deg, #3a1008, #1c0705); color: var(--gold); }
+    button.b.alt:hover { background: linear-gradient(180deg, #3a1008, #1c0705); color: var(--toxic); }
+    button.b:active { background: var(--ember); color: #1a0705; }
+    .ov-btn:hover { background: #2a0e0a; color: var(--gold); } .ov-btn.danger:hover { color: #ff8a70; }
+    .ov-btn:active { background: var(--ember); color: #1a0705; }
+    .chip:hover { border-color: #5a2a22; color: #d9c4ac; } .ed-hole:hover { background: transparent; } .ed-hole.sel:hover { background: #3a130d; }
+  }
+  @media (orientation: landscape) {
+    body.compact .ed-main { display: grid; grid-template-columns: minmax(120px, 36%) 1fr; grid-template-rows: minmax(0, 1fr); gap: 10px; padding: 8px 10px; }
+    body.compact .ed-left, body.compact .ed-center, body.compact .ed-right { position: static; inset: auto; min-height: 0; }
+    body.compact .ed-center { display: flex; grid-column: 1; grid-row: 1; }
+    body.compact #editor .ed-left { display: flex; flex-direction: column; grid-column: 2; grid-row: 1; }                /* the map is always there; the right-hand side is the holes or the settings */
+    body.compact #editor[data-tab="settings"] .ed-left { display: none; }
+    body.compact #editor[data-tab="settings"] .ed-right { display: block; grid-column: 2; grid-row: 1; }
+    body.compact .ed-tabs [data-tab="map"] { display: none; }
   }
 
   /* the game needs the width of a phone held sideways */

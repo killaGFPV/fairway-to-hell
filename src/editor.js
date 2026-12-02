@@ -86,12 +86,17 @@ export class CourseEditor {
         <button class="ed-btn hot" id="edPub">☁ Share online</button>
         <button class="ed-btn alt" id="edClose">✕ Close</button>
       </div>
+      <div class="ed-tabs">
+        <button class="ed-btn" data-tab="holes">Holes</button><button class="ed-btn" data-tab="map">Map</button><button class="ed-btn" data-tab="settings">Settings</button>
+      </div>
       <div class="ed-main">
         <div class="ed-left">
           <div class="ed-lbl">Holes</div>
           <div id="edList"></div>
-          <div class="ed-row"><button class="ed-btn" id="edAdd">+ Add</button><button class="ed-btn" id="edDup">Duplicate</button><button class="ed-btn" id="edRem">Remove</button></div>
-          <div class="ed-row"><button class="ed-btn" id="edUp">▲ Up</button><button class="ed-btn" id="edDn">▼ Down</button></div>
+          <div class="ed-acts">
+            <div class="ed-row"><button class="ed-btn" id="edAdd">+ Add</button><button class="ed-btn" id="edDup">Duplicate</button><button class="ed-btn" id="edRem">Remove</button></div>
+            <div class="ed-row"><button class="ed-btn" id="edUp">▲ Up</button><button class="ed-btn" id="edDn">▼ Down</button></div>
+          </div>
           <div class="ed-lbl" style="margin-top:14px">Random course</div>
           <div class="ed-row"><select id="edCount"></select><button class="ed-btn hot" id="edRandAll">🎲 Generate</button></div>
         </div>
@@ -136,6 +141,8 @@ export class CourseEditor {
     $('#edCount', this.el).innerHTML = [3, 6, 9, 12, 18].map((n) => `<option value="${n}" ${n === 9 ? 'selected' : ''}>${n} holes</option>`).join('');
 
     // top bar
+    $('.ed-tabs', this.el).onclick = (e) => { const t = e.target.closest('[data-tab]')?.dataset.tab; if (t) this.setTab(t); };
+    this.setTab('holes');
     $('#edName', this.el).oninput = (e) => { this.course.name = e.target.value; };
     $('#edClose', this.el).onclick = () => this.close();
     $('#edSave', this.el).onclick = () => this.save();
@@ -191,10 +198,18 @@ export class CourseEditor {
 
   get hole() { return this.course.holes[this.sel]; }
 
+  /** Small screens show one panel at a time (holes / map / settings); the CSS decides what that means for the screen's shape (see index.html). */
+  setTab(t) {
+    this.tab = t;
+    this.el.dataset.tab = t;
+    for (const b of this.el.querySelectorAll('.ed-tabs [data-tab]')) b.classList.toggle('sel', b.dataset.tab === t);
+  }
+
   open(course) {
     this.course = cloneCourse(course);
     this.sel = 0;
     this.visible = true;
+    this.setTab('holes');
     this.el.classList.remove('hidden');
     $('#edName', this.el).value = this.course.name;
     $('#edEnemy', this.el).value = String(this.course.enemyRate ?? 1);

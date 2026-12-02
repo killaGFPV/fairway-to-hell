@@ -9,7 +9,7 @@ npm install
 npm run dev        # game + course library + multiplayer relay on http://localhost:5173 (also on your network)
 npm run build && npm run server    # the same, from the built game, on port 8080
 npm test           # multiplayer, server, network, golfer and creature tests (more in tools/*-test.mjs)
-npm run test:mobile   # drives an emulated phone (touch input) in headless Edge/Chrome; needs `npm run dev` running
+npm run test:mobile   # drives an emulated phone (touch input: game + course editor) in headless Edge/Chrome; needs `npm run dev` running
 ```
 
 ## Phones and tablets
@@ -17,7 +17,7 @@ npm run test:mobile   # drives an emulated phone (touch input) in headless Edge/
 The game plays on a touch screen (landscape; held upright it asks you to turn the phone and pauses). Drag the view left/right to aim and up/down to set
 the distance; the big **SWING** button is the three clicks (start, lock power, strike); **BASH**, **✕ cancel**, ▲▼ distance, ⌖ auto-aim, ⏸ pause, 🔊 and
 ⛶ full screen are buttons; tap a club, a shot shape or a powerup to use it. Phones default to the Performance graphics preset (change it on the title screen).
-Add the page to the home screen for a full-screen app (iPhones cannot fullscreen a web page any other way). The course editor is still a desktop tool.
+Add the page to the home screen for a full-screen app (iPhones cannot fullscreen a web page any other way). The course editor works on a phone too: tabs for Holes / Map / Settings (the map stays beside them when held sideways), a toolbar that scrolls sideways with Close, Save, Play and Test first, and the hole-list buttons pinned above the list.
 The touch code is `src/touch.js`, the layout rules are at the end of the stylesheet in `index.html` (they only apply with the `touch` / `compact` body classes).
 
 Friends on your network open `http://<your-ip>:5173` (or `:8080`). For a quick play over the internet from your own PC, use a tunnel

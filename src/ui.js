@@ -166,6 +166,7 @@ export class UI {
 
   // ---- modals ----------------------------------------------------------------------------------
   modal(html, buttons = []) {
+    this.el.card.className = 'card';
     this.el.card.innerHTML = html;
     this.modalButtons = buttons;
     if (buttons.length) {

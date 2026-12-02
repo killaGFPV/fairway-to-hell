@@ -347,10 +347,13 @@ class Game {
     const windNote = c.random ? 'Each hole rolls its own wind strength and direction, with gusts. It bends your shots, flies the flag and sways the trees.' : `Custom course – its wind is set in the editor (${(WIND_MODES.find((w) => w.id === c.windMode) || { label: 'Custom per-hole' }).label}).`;
     this.ui.show(false);
     this.ui.modal(`
-      <h1>FAIRWAY TO HELL</h1>
-      <div class="sub">golf after the apocalypse</div>
-      <p>The world ended. The back nine didn't. Play the course, putt for powerups,<br/>and don't let the clubhouse crowd catch you on the green.</p>
-      <p style="margin:10px 0 2px">Course: <b style="color:#ffc15a">${c.name}</b> — ${c.holes.length} hole${c.holes.length > 1 ? 's' : ''}${c.random ? ' · freshly generated each round' : ' · custom'}</p>
+      <div class="tl-left">
+        <h1>FAIRWAY TO HELL</h1>
+        <div class="sub">golf after the apocalypse</div>
+        <p>The world ended. The back nine didn't. Play the course, putt for powerups,<br/>and don't let the clubhouse crowd catch you on the green.</p>
+        <p style="margin:10px 0 2px">Course: <b style="color:#ffc15a">${c.name}</b> — ${c.holes.length} hole${c.holes.length > 1 ? 's' : ''}${c.random ? ' · freshly generated each round' : ' · custom'}</p>
+      </div>
+      <div class="tl-right">
       <div class="opts" id="qopts">${opts}</div>
       <div class="lbl" style="margin-top:10px">Sky</div>
       <div class="opts" id="sopts">${skyOpts}</div>
@@ -369,6 +372,7 @@ class Game {
         <div><b><span class="kbd">1-7</span></b> use powerups</div><div><b><span class="kbd">R</span></b> re-aim at target</div>
         <div><b><span class="kbd">Esc</span> <span class="kbd">X</span></b> cancel a swing (or right-click)</div><div><b>Right-drag</b> aim with mouse</div>
         <div><b><span class="kbd">M</span></b> mute</div><div><b><span class="kbd">Esc</span></b> pause (when not swinging)</div>`}
+      </div>
       </div>`,
       [
         { label: 'TEE OFF', key: 'Enter', cb: () => this.startRun() },
@@ -378,6 +382,7 @@ class Game {
         { label: '⛳ COURSE EDITOR', cls: 'alt', key: 'C', cb: () => this.openEditor() },
         { label: '🎲 NEW RANDOM COURSE', cls: 'alt', key: 'N', cb: () => { this.course = this.randomDefaultCourse(); this.showTitle(); } },
       ]);
+    this.ui.el.card.classList.add('title');           // (a phone lays the title screen out differently: the buttons first, the settings beside or below)
     document.getElementById('sopts').onclick = (e) => {
       const id = e.target.dataset?.s;
       if (!id || !SKY_PRESETS[id]) return;
