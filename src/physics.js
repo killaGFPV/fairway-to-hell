@@ -217,7 +217,7 @@ export class Ball {
       p.x += N.x * d; p.y += N.y * d; p.z += N.z * d;
       const surf = T.surfaceAt(p.x, p.z);
       if (surf === SURF.LAVA) { this.state = 'lava'; ev.push({ t: 'lava' }); return; }
-      const sp_ = SURF_PROPS[surf];
+      const sp_ = (T.props || SURF_PROPS)[surf];                  // a hole's own green and fairway speeds (see speeds.js), else the defaults
       const vn = v.x * N.x + v.y * N.y + v.z * N.z;
       if (vn < 0) {
         if (-vn > 1.6) this.bounce(vn, surf, sp_, ev, W);

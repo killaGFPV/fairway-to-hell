@@ -105,7 +105,7 @@ const Z0 = 3.5;
 }
 {
   // ground-level putts roll into the cup, they are not stopped by the pole standing in it
-  const b = new Ball(); b.place(10, 0.09, 1); b.launch(new THREE.Vector3(0, 0, 2.2), new THREE.Vector3());
+  const b = new Ball(); b.place(10, 0.09, 1); b.launch(new THREE.Vector3(0, 0, 2.8), new THREE.Vector3());
   const W = world(); let t = 0;
   while (b.state === 'flight' && t < 4) { b.update(1 / 120, W, []); t += 1 / 120; }
   check('a normal putt still drops (the pole does not block the cup)', b.state === 'holed', b.state);

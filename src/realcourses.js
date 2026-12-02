@@ -1,5 +1,6 @@
 import { sanitizeCourse } from './courses.js';
 import { OSM_DEFS } from './osmcourses.js';
+import { cleanSpeeds, greensWord, fairwaysWord } from './speeds.js';
 
 /**
  * Real golf courses, recreated for the apocalypse. Each is the real course's 18 pars and (approximate) yardages from its public
@@ -65,17 +66,29 @@ const INTERNATIONAL = [
 const DEFS = [...OSM_DEFS, ...INTERNATIONAL];
 const CREDIT = 'Hole data © OpenStreetMap contributors (ODbL)';
 
+/**
+ * How fast each course's greens and fairways play, from its real counterpart: [real Stimpmeter reading in feet, fairway firmness 0 soft .. 1 baked].
+ * The famous four are the figures usually quoted for them (Augusta's greens are the fastest in golf; the Old Course and Pebble Beach are firm and
+ * windblown but slower). The Brisbane clubs are estimates of ordinary club-level conditions on couch/bent greens and soft, dense couch fairways, not
+ * measurements. The game plays slower than the real stimp (speeds.js), so a real reading is scaled onto the game's range: STIMP_TO_GAME.
+ */
+const SPEEDS = {
+  rqgc: [10, 0.4], bgc: [9.5, 0.35], nudgee: [9, 0.3], pacific: [9.5, 0.4],
+  standrews: [10.5, 0.9], augusta: [12.5, 0.55], pebble: [10.5, 0.75], sawgrass: [11.5, 0.6],
+};
+export const stimpToGame = (stimp) => Math.round(Math.min(10, Math.max(6, 6 + (stimp - 8) * 0.6)) * 10) / 10;
+
 /** The game course for a definition: scaled yardages or metres, fixed seeds, the course's wind and the normal creature density. */
 function build(def) {
   return sanitizeCourse({
-    name: def.name, enemyRate: 1, windMode: def.windMode,
+    name: def.name, enemyRate: 1, windMode: def.windMode, greens: stimpToGame(SPEEDS[def.id][0]), fairways: SPEEDS[def.id][1],
     holes: def.holes.map(([name, par, yards, kind, side, lava, bunkers, trees], i) => ({
       name, par, kind, side, length: Math.round(yards * (def.metres ? METRES_TO_GAME : YARDS_TO_GAME)), seed: seedFor(def.id, i + 1), lava, bunkers, trees, wind: 3,
     })),
   });
 }
 
-/** [{ id, name, short, blurb, windMode, yards (real total), distance ("6,414 m" / "7,545 yd"), par, credit, note, course }] */
+/** [{ id, name, short, blurb, windMode, stimp, fairwaySpeed, speed (text), yards (real total), distance ("6,414 m" / "7,545 yd"), par, credit, note, course }] */
 export const REAL_COURSES = DEFS.map((d) => {
   const total = d.holes.reduce((a, h) => a + h[2], 0);
   return {
@@ -83,6 +96,8 @@ export const REAL_COURSES = DEFS.map((d) => {
     yards: d.metres ? Math.round(total / 0.9144) : total,
     distance: `${total.toLocaleString('en-US')} ${d.metres ? 'm' : 'yd'}`,
     par: d.holes.reduce((a, h) => a + h[1], 0),
+    stimp: SPEEDS[d.id][0], fairwaySpeed: SPEEDS[d.id][1],
+    speed: `Greens about ${SPEEDS[d.id][0]} ft on the Stimpmeter${d.metres ? ' (estimated)' : ''}, plays ${greensWord(stimpToGame(SPEEDS[d.id][0]))} in the game · fairways ${fairwaysWord(SPEEDS[d.id][1])}`,
     credit: d.metres ? CREDIT : '',
     note: d.parInferred?.length ? (d.parInferred.length === d.holes.length ? 'Pars are not on the map: worked out from the hole lengths.' : `Pars of holes ${d.parInferred.join(', ')} worked out from their lengths.`) : '',
     course: build(d),

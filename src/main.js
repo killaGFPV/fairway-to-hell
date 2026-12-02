@@ -7,7 +7,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { clamp, lerp, mulberry32, wrapAngle } from './util.js';
 import { makeVoxelMaterial, voxelUniforms, windUniforms, setVoxelDetail } from './voxel.js';
 import { Abyss } from './abyss.js';
-import { Terrain, SURF, SURF_PROPS } from './terrain.js';
+import { Terrain, SURF, SURF_PROPS, surfProps } from './terrain.js';
+import { speedText } from './speeds.js';
 import { generateHole, PARS } from './course.js';
 import { PropField, makePinModel } from './props.js';
 import { Ball, BALL_R, CLUBS, SHAPES, shapesFor, Colliders, computeShot, evalLie, previewShot, previewPutt } from './physics.js';
@@ -260,6 +261,7 @@ class Game {
       foci: [{ x: 0, z: 0 }, { x: hole.cup.x, z: hole.cup.z }],
       lodScale: this.perfLevel.lodScale,
     });
+    terrain.props = surfProps(this.course);                          // this course's green and fairway speeds
     this.terrain = terrain;
     this.golfer.setTerrain(terrain);
     if (this.vs) { for (const r of this.vs.remotes.values()) r.setTerrain(terrain); this.vs.phase = 'play'; this.vs.uiReady = false; this.vs.waitText = ''; this.vs.dirty = true; }
@@ -320,6 +322,7 @@ class Game {
       this.camera.startIntro(this.cupV, dir);
       this.ui.banner(`HOLE ${i + 1}`, `${hole.name} · ${hole.layout} · Par ${hole.par} · ${hole.length.toFixed(0)} m`);
     } else this.beginAim();
+    if (i === 0) this.ui.toast(`This course: ${speedText(this.course)}`, 'gold', 4500);          // how the greens and fairways will play
   }
 
   // ---- title / run lifecycle -------------------------------------------------------------------
@@ -356,7 +359,7 @@ class Game {
         <h1>FAIRWAY TO HELL</h1>
         <div class="sub">golf after the apocalypse</div>
         <p>The world ended. The back nine didn't. Play the course, putt for powerups,<br/>and don't let the clubhouse crowd catch you on the green.</p>
-        <p style="margin:10px 0 2px">Course: <b style="color:#ffc15a">${c.name}</b> — ${c.holes.length} hole${c.holes.length > 1 ? 's' : ''}${c.random ? ' · freshly generated each round' : ' · custom'}</p>
+        <p style="margin:10px 0 2px">Course: <b style="color:#ffc15a">${c.name}</b> — ${c.holes.length} hole${c.holes.length > 1 ? 's' : ''}${c.random ? ' · freshly generated each round, with random green and fairway speeds' : ` · custom · ${speedText(c)}`}</p>
       </div>
       <div class="tl-right">
       <div class="lbl">Your name <small style="letter-spacing:0;text-transform:none">(leaderboards &amp; multiplayer)</small></div>

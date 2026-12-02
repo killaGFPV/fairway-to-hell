@@ -6,6 +6,7 @@ import {
   listCourses, saveCourse, deleteCourse, encodeCourse, decodeCourse, randomName, WIND_MODES,
 } from './courses.js';
 import { courseKey } from './records.js';
+import { cleanSpeeds, greensWord, fairwaysWord } from './speeds.js';
 import { REAL_COURSES } from './realcourses.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -127,6 +128,8 @@ export class CourseEditor {
         <label class="inline">Creature density
           <select id="edEnemy"><option value="0.5">Calm</option><option value="1">Normal</option><option value="1.6">Hellish</option></select></label>
         <label class="inline">Wind <select id="edWind"></select></label>
+        <label class="inline" title="How fast the greens run (the game's own Stimp scale: 7.8 is the default)">Greens <input type="range" id="edGreens" min="5.5" max="10.5" step="0.1" /> <b id="vGreens"></b></label>
+        <label class="inline" title="Soft turf stops the ball; baked fairways let it run">Fairways <input type="range" id="edFair" min="0" max="1" step="0.05" /> <b id="vFair"></b></label>
         <span class="ed-spacer"></span>
         <span id="edMsg"></span>
         <button class="ed-btn" id="edTest">▶ Test this hole</button>
@@ -189,6 +192,8 @@ export class CourseEditor {
     $('#fRandom', this.el).onclick = () => { const c = randomHoleConfig(rngNow(), this.sel, this.hole.par); this.course.holes[this.sel] = c; this.syncForm(); this.changed(); };
     // footer
     $('#edEnemy', this.el).onchange = (e) => { this.course.enemyRate = +e.target.value; };
+    $('#edGreens', this.el).oninput = (e) => { this.course.greens = +e.target.value; this.syncSpeeds(); this.schedulePreview(250); };
+    $('#edFair', this.el).oninput = (e) => { this.course.fairways = +e.target.value; this.syncSpeeds(); this.schedulePreview(250); };
     $('#edWind', this.el).onchange = (e) => { this.course.windMode = e.target.value; this.syncForm(); this.schedulePreview(0); };
     $('#edPlay', this.el).onclick = () => this.play(false);
     $('#edTest', this.el).onclick = () => this.play(true);
@@ -217,6 +222,7 @@ export class CourseEditor {
     $('#edName', this.el).value = this.course.name;
     $('#edEnemy', this.el).value = String(this.course.enemyRate ?? 1);
     $('#edWind', this.el).value = this.course.windMode || 'breezy';
+    this.syncSpeeds();
     this.refresh();
   }
 
@@ -225,6 +231,14 @@ export class CourseEditor {
     this.el.classList.add('hidden');
     this.game.course = sanitizeCourse(this.course);
     this.game.onEditorClosed();
+  }
+
+  /** The speed sliders and their words, from the course (a course without speeds shows the defaults). */
+  syncSpeeds() {
+    const s = cleanSpeeds(this.course);
+    $('#edGreens', this.el).value = s.greens; $('#edFair', this.el).value = s.fairways;
+    $('#vGreens', this.el).textContent = `${s.greens.toFixed(1)} ${greensWord(s.greens)}`;
+    $('#vFair', this.el).textContent = fairwaysWord(s.fairways);
   }
 
   msg(t) { const m = $('#edMsg', this.el); m.textContent = t; clearTimeout(this._mt); this._mt = setTimeout(() => (m.textContent = ''), 3500); }
@@ -240,6 +254,7 @@ export class CourseEditor {
     $('#edName', this.el).value = this.course.name;
     $('#edEnemy', this.el).value = String(this.course.enemyRate ?? 1);
     $('#edWind', this.el).value = this.course.windMode || 'breezy';
+    this.syncSpeeds();
     this.refreshSaved();
     this.renderList();
     this.syncForm();

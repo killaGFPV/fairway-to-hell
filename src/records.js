@@ -30,13 +30,13 @@ export const fmtToPar = (strokes, par) => { const d = strokes - par; return d ==
 const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 /**
  * The leaderboard a course belongs to: eight hex digits of a hash of everything that affects play (each hole's par, layout, length, seed and
- * hazards, the wind setting and the creature density). Names do not count, so renaming a course keeps its records, while changing a hole (or
+ * hazards, the wind setting, the green and fairway speeds and the creature density). Names do not count, so renaming a course keeps its records, while changing a hole (or
  * the creature density) in the editor makes it a different course with its own, empty boards.
  */
 export function courseKey(course) {
   const c = sanitizeCourse(course);
   const holes = c.holes.map((h) => [h.par, h.kind, h.side, h.length, h.seed, h.lava, h.bunkers, h.trees, c.windMode === 'custom' ? h.wind : 0]);
-  const s = JSON.stringify([c.enemyRate, c.windMode, holes]);
+  const s = JSON.stringify([c.enemyRate, c.windMode, c.greens, c.fairways, holes]);
   return fnv(s).toString(16).padStart(8, '0');
 }
 export const courseInfo = (course) => { const c = sanitizeCourse(course); return { key: courseKey(c), name: c.name, holes: c.holes.length, par: c.holes.reduce((a, h) => a + h.par, 0) }; };

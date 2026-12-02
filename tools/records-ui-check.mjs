@@ -190,6 +190,13 @@ check('USE selects the real course for the next round', /Augusta National/.test(
 await b.eval('__game.openEditor()');
 await b.sleep(900);
 check('the editor shows the course\'s leaderboard key, matching the real course', /Same as Augusta/.test(await text('#edStats')) && /[0-9a-f]{8}/.test(await text('#edStats')), (await text('#edStats')).replace(/\s+/g, ' ').slice(-90));
+check('the editor shows the real course\'s speeds on its Greens and Fairways sliders (Augusta: fast greens)', (await b.eval('+document.getElementById("edGreens").value')) === 8.7 && /fast/.test(await text('#vGreens')) && /medium/.test(await text('#vFair')), (await text('#vGreens')) + ' / ' + (await text('#vFair')));
+await b.eval('(() => { const s = document.getElementById("edGreens"); s.value = "9.4"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
+await b.sleep(600);
+check('moving the Greens slider changes the course and its leaderboard (a new course)', (await b.eval('__game.editor.course.greens')) === 9.4 && /Edited from Augusta/.test(await text('#edStats')), await text('#vGreens'));
+await b.eval('(() => { const s = document.getElementById("edGreens"); s.value = "8.7"; s.dispatchEvent(new Event("input", { bubbles: true })); })()');
+await b.sleep(600);
+check('...and putting it back makes it the real course again', /Same as Augusta/.test(await text('#edStats')));
 await b.eval('(() => { const e = __game.editor; e.hole.length -= 10; e.changed(); })()');
 await b.sleep(500);
 check('...and says so once a hole is edited (a new course with its own boards)', /Edited from Augusta/.test(await text('#edStats')), (await text('#edStats')).replace(/\s+/g, ' ').slice(-90));

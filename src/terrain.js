@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clamp, hash2, hexToRgb } from './util.js';
 import { makeVoxelMaterial, packA, TEX } from './voxel.js';
+import { SPEED_DEFAULTS, greenRoll, fairwayRoll, fairwayBounce, cleanSpeeds, FRINGE_PER_GREEN } from './speeds.js';
+export { SPEED_DEFAULTS };
 
 export const SURF = {
   FAIRWAY: 0, ROUGH: 1, DEEP: 2, SAND: 3, GREEN: 4, FRINGE: 5, TEE: 6, LAVA: 7, SCORCH: 8, ROCK: 9, CUP: 10,
@@ -9,18 +11,36 @@ export const SURF = {
 // Physical behaviour per surface. e = bounce restitution, mu = contact friction, roll = rolling resistance,
 // power = shot power multiplier from this lie, disp = extra shot dispersion from this lie.
 export const SURF_PROPS = [
-  /* FAIRWAY */ { name: 'Fairway', e: 0.5, mu: 0.4, roll: 0.45, power: 1.0, disp: 0.0, color: 0x2f9a2c },
+  /* FAIRWAY */ { name: 'Fairway', e: fairwayBounce(SPEED_DEFAULTS.fairways), mu: 0.4, roll: fairwayRoll(SPEED_DEFAULTS.fairways), power: 1.0, disp: 0.0, color: 0x2f9a2c },
   /* ROUGH   */ { name: 'Rough', e: 0.3, mu: 0.6, roll: 0.95, power: 0.82, disp: 0.25, color: 0x1d6a26 },
   /* DEEP    */ { name: 'Charred Rough', e: 0.2, mu: 0.75, roll: 1.5, power: 0.62, disp: 0.5, color: 0x75693a },
   /* SAND    */ { name: 'Ash Bunker', e: 0.08, mu: 0.9, roll: 2.6, power: 0.7, disp: 0.3, color: 0xc4a66a },
-  /* GREEN   */ { name: 'Green', e: 0.42, mu: 0.3, roll: 0.056, power: 1.0, disp: 0.0, color: 0x38c548 },
-  /* FRINGE  */ { name: 'Fringe', e: 0.4, mu: 0.4, roll: 0.3, power: 0.95, disp: 0.05, color: 0x2fa238 },
-  /* TEE     */ { name: 'Tee Box', e: 0.5, mu: 0.4, roll: 0.45, power: 1.0, disp: 0.0, color: 0x46b83e },
+  /* GREEN   */ { name: 'Green', e: 0.42, mu: 0.3, roll: greenRoll(SPEED_DEFAULTS.greens), power: 1.0, disp: 0.0, color: 0x38c548 },
+  /* FRINGE  */ { name: 'Fringe', e: 0.4, mu: 0.4, roll: greenRoll(SPEED_DEFAULTS.greens) * FRINGE_PER_GREEN, power: 0.95, disp: 0.05, color: 0x2fa238 },
+  /* TEE     */ { name: 'Tee Box', e: fairwayBounce(SPEED_DEFAULTS.fairways), mu: 0.4, roll: fairwayRoll(SPEED_DEFAULTS.fairways), power: 1.0, disp: 0.0, color: 0x46b83e },
   /* LAVA    */ { name: 'Lava', e: 0, mu: 1, roll: 5, power: 0, disp: 0, color: 0xff4a10 },
   /* SCORCH  */ { name: 'Scorched Crater', e: 0.1, mu: 0.85, roll: 1.8, power: 0.6, disp: 0.45, color: 0x55392c },
   /* ROCK    */ { name: 'Hellrock', e: 0.55, mu: 0.5, roll: 0.6, power: 0.7, disp: 0.5, color: 0x60484a },
   /* CUP     */ { name: 'Cup', e: 0.1, mu: 0.8, roll: 0.5, power: 1, disp: 0, color: 0x050505 },
 ];
+
+/**
+ * The surface table for a course with its own speeds ({ greens, fairways }, e.g. the course object): the greens, fringe, fairways and tees change,
+ * everything else is as in SURF_PROPS. A terrain carries it as `terrain.props`, which the ball's physics reads.
+ */
+const propsCache = new Map();
+export function surfProps(speeds) {
+  const s = cleanSpeeds(speeds), key = s.greens + '|' + s.fairways;
+  let t = propsCache.get(key);
+  if (!t) {
+    t = SURF_PROPS.map((p) => ({ ...p }));
+    t[SURF.GREEN].roll = greenRoll(s.greens);
+    t[SURF.FRINGE].roll = greenRoll(s.greens) * FRINGE_PER_GREEN;
+    for (const k of [SURF.FAIRWAY, SURF.TEE]) { t[k].roll = fairwayRoll(s.fairways); t[k].e = fairwayBounce(s.fairways); }
+    propsCache.set(key, t);
+  }
+  return t;
+}
 
 const DIRT = hexToRgb(0x6a4a34);
 const SURF_TEX = [TEX.GRASS, TEX.GRASS, TEX.GRASS, TEX.SAND, TEX.GRASS, TEX.GRASS, TEX.GRASS, TEX.LAVA, TEX.ROCK, TEX.ROCK, TEX.NONE];
