@@ -12,6 +12,7 @@ import { clamp, lerp } from './util.js';
  * `rate` is the course's creature-density setting (Calm 0.5 / Normal 1 / Hellish 1.6).
  */
 export const FULL_DIFFICULTY_HOLE = 18;
+export const MAX_ALIVE = 30;            // never more at once, however high the density (frame rate, and fairness)
 
 /** holeIndex is 0-based: 0 -> hole 1, 17 -> hole 18. */
 export function difficultyFor(holeIndex) {
@@ -21,9 +22,9 @@ export function difficultyFor(holeIndex) {
 export function spawnParams(d, rate = 1) {
   const r = Math.max(0.1, rate);
   return {
-    interval: lerp(24, 6.2, d) / r,          // average seconds between spawns (randomised +/- jitter)
+    interval: Math.max(1.8, lerp(24, 6.2, d) / r),          // average seconds between spawns (randomised +/- jitter), never faster than one every 1.8 s
     jitter: 0.35,
-    maxAlive: Math.max(1, Math.round(lerp(2, 18, d) * r)),
+    maxAlive: Math.min(MAX_ALIVE, Math.max(1, Math.round(lerp(2, 18, d) * r))),
     firstDelay: lerp(26, 9, d) / r,
   };
 }

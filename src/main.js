@@ -38,6 +38,7 @@ import { UI } from './ui.js';
 import { TouchControls } from './touch.js';
 import { defaultQuality } from './device.js';
 import { RecordBook, courseInfo, cleanRecord, fmtTime, BOARDS } from './records.js';
+import { weatherOf, describeWeather, cleanWeather } from './weather.js';
 import { RecordsUI } from './recordsui.js';
 
 // cell = terrain voxel size in metres (v0.2 halved all of these: 4x the voxel columns).
@@ -322,7 +323,10 @@ class Game {
       this.camera.startIntro(this.cupV, dir);
       this.ui.banner(`HOLE ${i + 1}`, `${hole.name} · ${hole.layout} · Par ${hole.par} · ${hole.length.toFixed(0)} m`);
     } else this.beginAim();
-    if (i === 0) this.ui.toast(`This course: ${speedText(this.course)}`, 'gold', 4500);          // how the greens and fairways will play
+    if (i === 0) {                                                   // at the start of a round: how the greens and fairways play, and what the weather (the difficulty) does
+      this.ui.toast(`This course: ${speedText(this.course)}`, 'gold', 4500);
+      this.ui.toast(describeWeather(this.skyId), this.weather.spawn >= 2 ? 'bad' : 'gold', 5200);
+    }
   }
 
   // ---- title / run lifecycle -------------------------------------------------------------------
@@ -349,7 +353,7 @@ class Game {
   renderTitle() {
     const opts = Object.entries(QUALITY).map(([k, q]) => `<span class="opt ${k === this.qKey ? 'sel' : ''}" data-q="${k}">${q.label}</span>`).join('');
     const c = this.course;
-    const skyOpts = Object.entries(SKY_PRESETS).map(([k, s]) => `<span class="opt ${k === this.skyId ? 'sel' : ''}" data-s="${k}">${s.label}</span>`).join('');
+    const skyOpts = Object.entries(SKY_PRESETS).map(([k, s]) => `<span class="opt ${k === this.skyId ? 'sel' : ''}" data-s="${k}" title="${esc(describeWeather(k))}">${s.label}</span>`).join('');
     const windSel = c.random ? this.windMode : c.windMode;
     const wopts = WIND_MODES.map((w) => `<span class="opt ${w.id === windSel ? 'sel' : ''} ${c.random ? '' : 'dim'}" data-w="${w.id}" title="${w.blurb}">${w.label}</span>`).join('');
     const windNote = c.random ? 'Each hole rolls its own wind strength and direction, with gusts. It bends your shots, flies the flag and sways the trees.' : `Custom course – its wind is set in the editor (${(WIND_MODES.find((w) => w.id === c.windMode) || { label: 'Custom per-hole' }).label}).`;
@@ -365,8 +369,9 @@ class Game {
       <div class="lbl">Your name <small style="letter-spacing:0;text-transform:none">(leaderboards &amp; multiplayer)</small></div>
       <input id="titleName" class="titleName" maxlength="16" spellcheck="false" placeholder="Enter your name" value="${esc(settings.name || '')}" />
       <div class="opts" id="qopts">${opts}</div>
-      <div class="lbl" style="margin-top:10px">Sky</div>
+      <div class="lbl" style="margin-top:10px">Weather <small style="letter-spacing:0;text-transform:none">(sets the difficulty)</small></div>
       <div class="opts" id="sopts">${skyOpts}</div>
+      <p id="wxnote" style="font-size:12px;color:#d9b88c;margin:2px 0 8px">${esc(describeWeather(this.skyId))}</p>
       <div class="lbl" style="margin-top:6px">Course length</div>
       <div class="opts" id="hopts">${[9, 18].map((n) => `<span class="opt ${(c.random ? this.holeCount : c.holes.length) === n ? 'sel' : ''} ${c.random ? '' : 'dim'}" data-h="${n}">${n} holes</span>`).join('')}</div>
       <div class="lbl" style="margin-top:6px">Wind difficulty</div>
@@ -402,6 +407,7 @@ class Game {
       if (!id || !SKY_PRESETS[id]) return;
       this.applySky(id);                                  // live: the menu background changes immediately
       document.querySelectorAll('#sopts .opt').forEach((o) => o.classList.toggle('sel', o.dataset.s === id));
+      document.getElementById('wxnote').textContent = describeWeather(id);
     };
     document.getElementById('hopts').onclick = (e) => {
       const n = +e.target.dataset?.h;
@@ -502,13 +508,22 @@ class Game {
     this.editor.open(this.editorCourse);
   }
 
+  /** The weather is the difficulty (weather.js): how often creatures come, how long clubs last, how generous the powerup rewards are. */
+  get weather() { return weatherOf(this.skyId); }
+  applyWeatherRules(course, { creatures = true } = {}) {
+    const w = this.weather;
+    this.enemies.rate = (course.enemyRate ?? 1) * (w.spawn || 1);
+    this.enemies.paused = w.spawn === 0 || !creatures;               // Clear: no creatures at all
+    this.dur.scale = w.wear;
+  }
+
   async startRun(course = null) {
     this.audio.resume();
     this.audio.click();
     if (course) this.course = course;
     else { this.fromEditor = false; if (this.course.random) this.course = this.randomDefaultCourse(); }
     this.seed = (Math.random() * 1e9) | 0;
-    this.enemies.rate = this.course.enemyRate ?? 1;
+    this.applyWeatherRules(this.course);
     this.hp = this.maxHp; this.kills = 0; this.score = 0; this.inv = {}; this.card = [];
     this.roundTime = 0; this.powerupsUsed = 0; this.skipRecord = false;
     this.dur.reset();                                // fresh set of clubs each round
@@ -577,8 +592,8 @@ class Game {
     for (const p of room.players) if (p.id !== me) this.vs.remotes.set(p.id, new RemotePlayer(p, this.voxMat, this.scene));
     this.vs.pipId = [...this.vs.remotes.keys()][0] ?? null;
     this.seed = room.seed;                                             // miniputt layouts etc. follow the shared seed
-    this.enemies.rate = course.enemyRate ?? 1;
-    this.enemies.paused = room.opts?.creatures === false;
+    this.applySky(cleanWeather(room.opts?.weather), false);              // everyone plays the host's weather (and so the same difficulty)
+    this.applyWeatherRules(course, { creatures: room.opts?.creatures !== false });
     this.hp = this.maxHp; this.kills = 0; this.score = 0; this.inv = {}; this.card = [];
     this.dur.reset(); this.shapeByClub = {};
     await this.loadHole(0, { intro: false });
@@ -1409,7 +1424,7 @@ class Game {
     const par = this.hole.par;
     const diff = this.strokes - par;
     this.holeDiff = diff;
-    const reward = scoreReward(this.strokes, par, this.mp.accepted);   // see rewards.js: par 1 … ace 5; miniputt accepted = +1, ace = all
+    const reward = scoreReward(this.strokes, par, this.mp.accepted, this.weather.rewards);   // see rewards.js: par 1 … ace 5; miniputt accepted = +1, ace = all
     this.holeReward = reward;
     const label = this.strokes === 1 ? 'HOLE IN ONE!' : diff <= -3 ? 'ALBATROSS!' : diff === -2 ? 'EAGLE!' : diff === -1 ? 'BIRDIE!' : diff === 0 ? 'PAR' : diff === 1 ? 'BOGEY' : diff === 2 ? 'DOUBLE BOGEY' : `+${diff}`;
     this.ui.banner(label, `${this.strokes} strokes · Par ${par}${rewardText(reward) ? ' · reward: ' + rewardText(reward) : ''}`);
@@ -1516,7 +1531,7 @@ class Game {
       input.focus();
       return;
     }
-    this.ui.modal(stats, [...this.endButtons('PLAY AGAIN'), ...(round ? [{ label: '🏆 LEADERBOARD', cls: 'alt', key: 'L', cb: () => this.recordsUI.open({ key: round.info.key, back: () => this.recordsUI.close() }) }] : [])]);
+    this.ui.modal(stats, [...this.endButtons('PLAY AGAIN'), ...(round ? [{ label: '🏆 LEADERBOARD', cls: 'alt', key: 'L', cb: () => this.recordsUI.open({ key: round.info.key, weather: this.skyId, back: () => this.recordsUI.close() }) }] : [])]);
     if (round) this.submitRecord(round);
   }
 
@@ -1532,7 +1547,7 @@ class Game {
     try {
       rec = cleanRecord({ name: settings.name, perHole: this.card.map((x) => x.strokes), strokes: tot, par: totPar, points: this.score, powerups: this.powerupsUsed, kills: this.kills, time: this.roundTime, at: Date.now() });
     } catch (e) { return null; }
-    const info = courseInfo(this.course);
+    const info = courseInfo(this.course, this.skyId);                 // each weather has its own boards
     return { info, rec, local: this.records.add(info, rec) };
   }
 
@@ -1728,9 +1743,9 @@ class Game {
   }
 
   /** Sky mood: sky shader, sun/fill light, fog, plus the tone-mapping exposure and bloom threshold that suit it. */
-  applySky(id) {
+  applySky(id, persist = true) {
     this.skyId = id;
-    localStorage.setItem('fth_sky', id);
+    if (persist) localStorage.setItem('fth_sky', id);
     this.sky.setPreset(id);
     this.renderer.toneMappingExposure = this.sky.preset.exposure;
     this.bloom.threshold = this.sky.preset.bloomThreshold;      // a bright sky must not bloom; lava & fire still do
@@ -2139,7 +2154,7 @@ class Game {
     ui.tickHint(this.paused ? 0 : this.frameWall ?? dt);
     this.touch?.update();
 
-    ui.setClubHealth(this.clubIdx, this.dur.wear, this.dur.broken, !this.onGreen());
+    ui.setClubHealth(this.clubIdx, this.dur.wear, this.dur.broken, !this.onGreen(), this.dur.scale);
     ui.setPowerups(this.inv, { ...this.armed, explosive: this.armed.explosive || this.ballMods.explosive }, this.storm.active);
 
     this.frameAcc += dt;

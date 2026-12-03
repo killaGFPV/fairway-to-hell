@@ -5,21 +5,21 @@ const idx = (id) => CLUBS.findIndex((c) => c.id === id);
 let fails = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) fails++; };
 
-// --- your scenario: the driver alone bashes 10 creatures
+// --- the driver alone bashes creatures (a driver survives 8 hits at the standard weather; it was 10 before clubs wore out faster)
 let d = new ClubDurability();
 const evs = [];
-for (let i = 1; i <= 10; i++) evs.push(d.hit(club('DR'), 1));
-check('driver survives 9 bashes', evs.slice(0, 9).every((e) => e.event !== 'break'));
-check('driver warns when 3 or fewer hits remain (hits 7-9)', evs[6].event === 'warn' && evs[8].event === 'warn' && evs[8].left === 1);
-check('10th creature breaks the driver', evs[9].event === 'break');
+for (let i = 1; i <= 8; i++) evs.push(d.hit(club('DR'), 1));
+check('driver survives 7 bashes', evs.slice(0, 7).every((e) => e.event !== 'break'));
+check('driver warns when 3 or fewer hits remain (hits 5-7)', evs[4].event === 'warn' && evs[6].event === 'warn' && evs[6].left === 1);
+check('8th creature breaks the driver', evs[7].event === 'break');
 check('driver is now broken', d.isBroken(idx('DR')));
 check('picker never offers the driver again (nearest to driver -> 3 Wood)', CLUBS[d.nearestAvailable(idx('DR'))].id === '3W');
 check('other clubs untouched', ['3W','5I','7I','9I','PW','SW','PT'].every((id) => !d.isBroken(idx(id))));
 
 // --- multi-hit bash (3 creatures in one swing) counts 3
 d = new ClubDurability();
-d.hit(club('DR'), 3); d.hit(club('DR'), 3); d.hit(club('DR'), 3);
-check('3 creatures per bash x3 = 9 wear, not yet broken', (d.wear.DR === 9) && !d.isBroken(idx('DR')));
+d.hit(club('DR'), 3); d.hit(club('DR'), 2); d.hit(club('DR'), 2);
+check('3, 2 and 2 creatures in a bash = 7 wear, not yet broken', (d.wear.DR === 7) && !d.isBroken(idx('DR')));
 check('...the next single hit breaks it', d.hit(club('DR'), 1).event === 'break');
 
 // --- putter is unbreakable

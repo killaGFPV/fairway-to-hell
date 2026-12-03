@@ -82,6 +82,15 @@ check('the Records screen fits the screen without sideways scroll', await fits('
 await pressText('BACK');
 check('Back returns to the title screen', await b.eval('!document.getElementById("modal").classList.contains("hidden") && !!document.getElementById("titleName")'));
 
+// ---- weather is the difficulty (title screen)
+check('the title screen calls the sky "Weather" and says it sets the difficulty, with what the current one does', /weather/i.test(await text('#modalCard')) && /sets the difficulty/i.test(await text('#modalCard')) && /Cloudy · Normal/.test(await text('#wxnote')), await text('#wxnote'));
+await press('#sopts [data-s="hell"]');
+check('choosing Hellfire explains it (creatures 2.4x, clubs last 50%, rewards 40%) and sets the sky', /Hellfire · Hellish: creatures 2.4x as often, clubs last 50% as long, powerup rewards 40%/.test(await text('#wxnote')) && (await b.eval('__game.skyId')) === 'hell' && (await b.eval('localStorage.getItem("fth_sky")')) === 'hell');
+await press('#sopts [data-s="clear"]');
+check('Clear says no creatures', /no creatures, just golf/.test(await text('#wxnote')));
+await press('#sopts [data-s="cloudy"]');
+check('and back to the standard round', /Cloudy · Normal/.test(await text('#wxnote')) && (await b.eval('__game.skyId')) === 'cloudy');
+
 // ---- the numbers a record is made of
 const used = await b.eval(`(() => { const g = __game; g.inv = { heal: 2, mine: 1, storm: 1, mulligan: 1 }; g.powerupsUsed = 0; g.state = 'aim'; g.lastShot = null; g.hp = 50;
   g.usePowerup('heal'); g.usePowerup('mine'); g.usePowerup('storm'); g.usePowerup('mulligan'); g.storm.stop(); g.mines.clear(); g.state = 'title';
@@ -123,6 +132,28 @@ await finishRound('augusta', { score: 1100, time: 2400, powerups: 0, kills: 9, d
 await b.sleep(300);
 check('a better round announces the personal bests', /New personal best/.test(await text('#recNote')) && /fewest strokes/.test(await text('#recNote')), await text('#recNote'));
 await waitText('#recNote', 'Online ranks');
+
+// ---- weather is the difficulty: each weather has its own boards
+await b.eval('__game.applySky("hell")');
+await finishRound('sawgrass', { score: 700, time: 3300, powerups: 1, kills: 12 });
+await b.sleep(300);
+check('a round played in Hellfire is recorded on the Hellfire board (the course name says so)', /Sawgrass.*Hellfire/.test(await text('#recNote')) && /recorded as Tester/.test(await text('#recNote')), await text('#recNote'));
+await waitText('#recNote', 'Online ranks');
+await pressText('LEADERBOARD');
+await waitText('#ovCard', 'Tester');
+check('its leaderboard opens on the weather it was played in, with the golfer on it', (await text('#recWeather .chip.sel')) === 'Hellfire' && /Tester/.test(await text('#recBody')), await text('#recWeather .chip.sel'));
+check('the Records screen has a chip for every weather', (await b.eval('document.querySelectorAll("#recWeather .chip").length')) === 4);
+await press('[data-wx="cloudy"]');
+await b.sleep(900);
+check('the same course on Cloudy has no rounds: each weather has its own boards', /No rounds recorded/.test(await text('#recBody')), (await text('#recBody')).replace(/\s+/g, ' ').slice(0, 70));
+await press('[data-wx="clear"]');
+await b.sleep(900);
+check('...nor on Clear', /No rounds recorded/.test(await text('#recBody')));
+await press('[data-wx="hell"]');
+await b.sleep(900);
+check('and back on Hellfire the round is there', /Tester/.test(await text('#recBody')) && /700|3/.test(await text('#recBody')));
+await pressText('BACK');
+await b.eval('__game.applySky("cloudy")');
 
 // ---- no name yet: ask for it
 await b.eval('localStorage.removeItem("fth_name")');
@@ -202,7 +233,7 @@ await b.sleep(500);
 check('...and says so once a hole is edited (a new course with its own boards)', /Edited from Augusta/.test(await text('#edStats')), (await text('#edStats')).replace(/\s+/g, ' ').slice(-90));
 await b.shot(`shots/r-editor-${W}x${H}.png`);
 
-console.log('console errors:', b.logs.filter((l) => !/PCFSoftShadowMap/.test(l)));
+console.log('console errors:', b.logs.filter((l) => !/PCFSoftShadowMap|Blender trees not available/.test(l)));
 console.log(fails ? `\n${fails} FAILED` : '\nall records UI checks passed');
 await b.close();
 app.close(); srv.close(); rmSync(dir, { recursive: true, force: true });

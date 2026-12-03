@@ -1,4 +1,5 @@
 import { sanitizeCourse, cleanText } from './courses.js';
+import { DEFAULT_WEATHER, cleanWeather, weatherOf } from './weather.js';
 
 /**
  * Records and leaderboards. A finished round on a fixed course (a real course, a saved or shared one: never a random course, whose holes
@@ -33,13 +34,14 @@ const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h 
  * hazards, the wind setting, the green and fairway speeds and the creature density). Names do not count, so renaming a course keeps its records, while changing a hole (or
  * the creature density) in the editor makes it a different course with its own, empty boards.
  */
-export function courseKey(course) {
+export function courseKey(course, weather = DEFAULT_WEATHER) {
   const c = sanitizeCourse(course);
+  weather = cleanWeather(weather);
   const holes = c.holes.map((h) => [h.par, h.kind, h.side, h.length, h.seed, h.lava, h.bunkers, h.trees, c.windMode === 'custom' ? h.wind : 0]);
-  const s = JSON.stringify([c.enemyRate, c.windMode, c.greens, c.fairways, holes]);
+  const s = JSON.stringify([c.enemyRate, c.windMode, c.greens, c.fairways, holes]) + (weather === DEFAULT_WEATHER ? '' : '|' + weather);      // (Cloudy, the standard round, hashes as it did before weather was a difficulty)
   return fnv(s).toString(16).padStart(8, '0');
 }
-export const courseInfo = (course) => { const c = sanitizeCourse(course); return { key: courseKey(c), name: c.name, holes: c.holes.length, par: c.holes.reduce((a, h) => a + h.par, 0) }; };
+export const courseInfo = (course, weather = DEFAULT_WEATHER) => { const c = sanitizeCourse(course); weather = cleanWeather(weather); return { key: courseKey(c, weather), name: weather === DEFAULT_WEATHER ? c.name : `${c.name} · ${weatherOf(weather).label}`, holes: c.holes.length, par: c.holes.reduce((a, h) => a + h.par, 0) }; };
 
 // ---- a record ---------------------------------------------------------------------------------------
 const int = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new Error(`Invalid ${what}`); return n; };

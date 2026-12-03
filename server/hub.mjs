@@ -1,4 +1,5 @@
 import { sanitizeCourse } from '../src/courses.js';
+import { cleanWeather } from '../src/weather.js';
 import { Scoreboard, MODES, PLAYER_COLORS } from '../src/versus.js';
 import { sanitizeLook, defaultLook } from '../src/looks.js';
 
@@ -79,7 +80,7 @@ export class Hub {
     throw new Error('no free room codes');
   }
 
-  validOpts(o = {}) { return { creatures: o.creatures !== false, public: o.public !== false }; }
+  validOpts(o = {}) { return { creatures: o.creatures !== false, public: o.public !== false, weather: cleanWeather(o.weather) }; }
 
   onCreate(c, m) {
     if (c.room) return this.err(c, 'in_room', 'Leave your current room first');

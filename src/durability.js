@@ -1,4 +1,5 @@
 import { CLUBS } from './physics.js';
+import { clubLimit } from './weather.js';
 
 /**
  * Club durability and availability.
@@ -11,7 +12,10 @@ import { CLUBS } from './physics.js';
  *   durability), otherwise a golfer with only a putter could never leave the fairway.
  */
 export class ClubDurability {
-  constructor() { this.reset(); }
+  constructor() { this.scale = 1; this.reset(); }          // scale: how long clubs last in this weather (weather.js); set for each round, kept by reset()
+
+  /** How many creature hits this club survives right now. */
+  limit(club) { return clubLimit(club, this.scale); }
 
   reset() {
     this.wear = {};               // club id -> points of wear
@@ -53,20 +57,20 @@ export class ClubDurability {
    */
   hit(club, n = 1) {
     if (!club.dur || n <= 0) return { event: 'none', left: Infinity };
-    const wear = (this.wear[club.id] || 0) + n;
-    if (wear >= club.dur) {
+    const wear = (this.wear[club.id] || 0) + n, lim = this.limit(club);
+    if (wear >= lim) {
       if (this.workingFullClubs() <= 1) {
-        this.wear[club.id] = club.dur - 1;
+        this.wear[club.id] = lim - 1;
         const first = !this.tapeWarned;
         this.tapeWarned = true;
         return { event: first ? 'tape' : 'none', left: 1 };
       }
-      this.wear[club.id] = club.dur;
+      this.wear[club.id] = lim;
       this.broken.add(club.id);
       return { event: 'break', left: 0 };
     }
     this.wear[club.id] = wear;
-    const left = club.dur - wear;
+    const left = lim - wear;
     return { event: left <= 3 ? 'warn' : 'none', left };
   }
 }

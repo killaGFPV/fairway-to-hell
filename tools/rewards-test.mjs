@@ -106,7 +106,7 @@ check('declined par: a single pick screen with no "Pick x of y" header', r.scree
 g = makeGame(scoreReward(1, 3, true)); g.inv = { mine: 2, heal: 1 }; g.afterHoleOut();
 check('rewards add to the current bag (2 mines + 3 = 5)', g.inv.mine === 5 && g.inv.heal === 2);
 // the game feeds the right inputs into the rules
-check('holeOut passes the miniputt-accepted flag to the rules', /scoreReward\(this\.strokes, par, this\.mp\.accepted\)/.test(src));
+check('holeOut passes the miniputt-accepted flag to the rules', /scoreReward\(this\.strokes, par, this\.mp\.accepted, this\.weather\.rewards\)/.test(src));
 check('the old "sink it in 3 putts" rule is gone (acceptance alone earns the bonus)', !/mp\.success/.test(src) && !/3 putts/.test(src));
 
 console.log(fails ? `\n${fails} FAILED` : '\nall reward checks passed');

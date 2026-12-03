@@ -4,6 +4,7 @@ import { listCourses, saveCourse, deleteCourse, encodeCourse, decodeCourse, sani
 import { WIND_MODES } from './course.js';
 import { REAL_COURSES } from './realcourses.js';
 import { courseInfo } from './records.js';
+import { WEATHER, WEATHER_IDS, describeWeather, cleanWeather } from './weather.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,6 +135,9 @@ export class NetUI {
           <div class="ov-course"><b>${esc(c.name)}</b><small>${c.holes.length} holes · par ${parTotal(c)} · wind ${esc(c.random ? WIND_MODES.find((w) => w.id === g.windMode)?.label : windLabel(c))}</small></div>
           <div class="chips"><span class="chip" id="ovRand">🎲 New random course</span><span class="chip" id="ovLib">📚 From the library</span></div>
           <div class="chips">${[9, 18].map((n) => chip(c.random && g.holeCount === n, `data-hc="${n}"`, `${n} holes`)).join('')}</div>
+          <div class="ov-lbl" style="margin-top:8px">Weather (the difficulty)</div>
+          <div class="chips">${WEATHER_IDS.map((id) => chip(cleanWeather(o.weather ?? g.skyId) === id, `data-wx="${id}"`, WEATHER[id].label)).join('')}</div>
+          <p class="ov-help">${esc(describeWeather(o.weather ?? g.skyId))}</p>
           <div class="chips" style="margin-top:8px">
             ${chip(o.creatures, 'data-opt="creatures"', o.creatures ? '☠ Creatures on' : '☠ Creatures off')}
             ${chip(o.public, 'data-opt="public"', o.public ? '🌍 Listed publicly' : '🔒 Private (code only)')}
@@ -151,11 +155,12 @@ export class NetUI {
       <div class="btns"><button class="b alt" id="ovBack">BACK</button></div>`);
     this.card.querySelectorAll('[data-mode]').forEach((e) => (e.onclick = () => { this.createMode = e.dataset.mode; this.renderMenu(); }));
     this.card.querySelectorAll('[data-opt]').forEach((e) => (e.onclick = () => { o[e.dataset.opt] = !o[e.dataset.opt]; this.renderMenu(); }));
+    this.card.querySelectorAll('[data-wx]').forEach((e) => (e.onclick = () => { o.weather = e.dataset.wx; this.renderMenu(); }));
     this.card.querySelectorAll('[data-join]').forEach((e) => (e.onclick = () => g.net.send({ t: 'join', code: e.dataset.join })));
     this.on('#ovRand', () => { g.course = g.randomDefaultCourse(); this.renderMenu(); });
     this.card.querySelectorAll('[data-hc]').forEach((e) => (e.onclick = () => { g.setHoleCount(+e.dataset.hc); this.renderMenu(); }));
     this.on('#ovLib', () => this.openLibrary({ ctx: 'pick', onPick: (course) => { g.course = course; this.renderMenu(); } }));
-    this.on('#ovCreate', () => g.net.send({ t: 'create', mode: this.createMode, course: g.course, opts: o }));
+    this.on('#ovCreate', () => g.net.send({ t: 'create', mode: this.createMode, course: g.course, opts: { ...o, weather: cleanWeather(o.weather ?? g.skyId) } }));
     this.on('#ovJoin', () => g.net.send({ t: 'join', code: $('#ovCode', this.card).value.trim() }));
     this.on('#ovRefresh', () => g.net.send({ t: 'list' }));
     this.on('#ovBack', () => this.back());
@@ -182,6 +187,9 @@ export class NetUI {
           <div class="ov-lbl" style="margin-top:12px">Game</div>
           <div class="chips">${Object.values(MODES).map((m) => chip(m.id === r.mode, `data-mode="${m.id}"`, m.label)).join('')}</div>
           <div class="chips">${chip(r.opts.creatures, 'data-opt="creatures"', r.opts.creatures ? '☠ Creatures on' : '☠ Creatures off')}</div>
+          <div class="ov-lbl" style="margin-top:8px">Weather (the difficulty)</div>
+          <div class="chips">${WEATHER_IDS.map((id) => chip(cleanWeather(r.opts.weather) === id, `data-wx="${id}"`, WEATHER[id].label)).join('')}</div>
+          <p class="ov-help">${esc(describeWeather(r.opts.weather))}</p>
           <p class="ov-help">${esc(mode.blurb)}</p>
         </div>
         <div class="ov-box">
@@ -205,6 +213,7 @@ export class NetUI {
     if (host) {
       this.card.querySelectorAll('[data-mode]').forEach((e) => (e.onclick = () => g.net.send({ t: 'config', mode: e.dataset.mode })));
       this.card.querySelectorAll('[data-opt]').forEach((e) => (e.onclick = () => g.net.send({ t: 'config', opts: { [e.dataset.opt]: !r.opts[e.dataset.opt] } })));
+      this.card.querySelectorAll('[data-wx]').forEach((e) => (e.onclick = () => g.net.send({ t: 'config', opts: { weather: e.dataset.wx } })));
       this.on('#ovRand', () => { g.course = g.randomDefaultCourse(); g.net.send({ t: 'config', course: g.course }); });
       this.card.querySelectorAll('[data-hc]').forEach((e) => (e.onclick = () => { g.setHoleCount(+e.dataset.hc); g.net.send({ t: 'config', course: g.course }); }));
       this.on('#ovLib', () => this.openLibrary({ ctx: 'pick', onPick: (course) => { g.course = course; g.net.send({ t: 'config', course }); this.renderRoom(); } }));

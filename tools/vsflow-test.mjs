@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { Scoreboard, MODES, fmtToPar } from '../src/versus.js';
+import { cleanWeather } from '../src/weather.js';
 import { RemotePlayer, PIP_VIEWS } from '../src/remote.js';
 import { Golfer } from '../src/golfer.js';
 import { setVoxelDetail, makeVoxelMaterial } from '../src/voxel.js';
@@ -24,9 +25,9 @@ function extract(name) {
   return src.slice(m.index + 1, i);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const names = ['vsHoleOut', 'vsAdvance', 'vsBoardRows', 'showVersusResult', 'showVersusWaitFinal', 'showVersusFinal', 'vsRevive', 'vsTick', 'sendPose', 'vsHud', 'cyclePipView', 'cyclePipTarget', 'windClock', 'onRivalLeft', 'vsSync', 'onRoomUpdate', 'startVersus', 'disposeVersus', 'leaveVersus'];
-const methods = new Function('THREE', 'esc', 'MODES', 'fmtToPar', 'PIP_VIEWS', 'CLUBS', 'RemotePlayer', 'Scoreboard', 'sanitizeCourse',
-  `return ({\n${names.map(extract).join(',\n')}\n});`)(THREE, esc, MODES, fmtToPar, PIP_VIEWS, CLUBS, RemotePlayer, Scoreboard, sanitizeCourse);
+const names = ['applyWeatherRules', 'vsHoleOut', 'vsAdvance', 'vsBoardRows', 'showVersusResult', 'showVersusWaitFinal', 'showVersusFinal', 'vsRevive', 'vsTick', 'sendPose', 'vsHud', 'cyclePipView', 'cyclePipTarget', 'windClock', 'onRivalLeft', 'vsSync', 'onRoomUpdate', 'startVersus', 'disposeVersus', 'leaveVersus'];
+const methods = new Function('THREE', 'esc', 'MODES', 'fmtToPar', 'PIP_VIEWS', 'CLUBS', 'RemotePlayer', 'Scoreboard', 'sanitizeCourse', 'cleanWeather',
+  `return ({\n${names.map(extract).join(',\n')}\n});`)(THREE, esc, MODES, fmtToPar, PIP_VIEWS, CLUBS, RemotePlayer, Scoreboard, sanitizeCourse, cleanWeather);
 
 let fails = 0;
 const check = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : '')); if (!ok) fails++; };
@@ -59,7 +60,8 @@ function makeGame({ mode, players, meIdx = 0, nHoles = 3, host = true }) {
     net: { id: ids[meIdx], connected: true, send: (m) => sent.push(m), serverNow: () => clock },
     netui: { close() {}, room: null, openLobby() { g.lobbyOpened = true; } },
     audio: { resume() {}, cup() {}, bad() {} }, fx: { firework() {} }, cupV: new THREE.Vector3(),
-    enemies: { rate: 1, paused: false, clear() {}, resetSpawnTimer() {} }, dur: { reset() {} },
+    enemies: { rate: 1, paused: false, clear() {}, resetSpawnTimer() {} }, dur: { reset() {}, scale: 1 },
+    skyId: 'cloudy', weather: { spawn: 1, wear: 1, rewards: 1 }, applySky(id) { this.skyId = id; },
     ball: { pos: new THREE.Vector3(1, 0, 2), state: 'rest' }, ballMesh: { visible: true }, swing: { phase: 'idle' }, hole: { cup: { x: 10, z: 50 } },
     cancelSwing() {}, difficultyHole() { return 0; }, showTitle() { g.titleShown = true; },
     async loadHole(i) { loads.push(i); g.holeIndex = i; if (g.vs) { for (const r of g.vs.remotes.values()) r.setTerrain(flat); g.vs.phase = 'play'; g.vs.uiReady = false; g.vs.waitText = ''; } },

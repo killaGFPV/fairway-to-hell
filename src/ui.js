@@ -2,6 +2,7 @@ import { CLUBS } from './physics.js';
 import { LATE } from './swingmeter.js';
 import { POWERUPS, POWERUP_ORDER } from './powerups.js';
 import { SURF, SURF_PROPS } from './terrain.js';
+import { clubLimit } from './weather.js';
 import { hexToRgb } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,24 +59,25 @@ export class UI {
   }
 
   /** Club wear: worn/cracked/broken states on the chips plus a durability bar for the club in hand. */
-  setClubHealth(idx, wear, broken, putterLocked = false) {
-    const key = idx + '|' + putterLocked + '|' + CLUBS.map((c) => (wear[c.id] || 0) + (broken.has(c.id) ? 'x' : '')).join(',');
+  setClubHealth(idx, wear, broken, putterLocked = false, scale = 1) {
+    const key = idx + '|' + putterLocked + '|' + scale + '|' + CLUBS.map((c) => (wear[c.id] || 0) + (broken.has(c.id) ? 'x' : '')).join(',');
     if (this.cache.clubHealth === key) return;
     this.cache.clubHealth = key;
     for (const s of this.el.clubList.children) {
       const c = CLUBS.find((k) => k.id === s.dataset.id);
-      const w = wear[c.id] || 0, isBroken = broken.has(c.id), f = c.dur ? w / c.dur : 0;
+      const lim = clubLimit(c, scale), w = wear[c.id] || 0, isBroken = broken.has(c.id), f = c.dur ? w / lim : 0;
       s.classList.toggle('broken', isBroken);
       s.classList.toggle('locked', !!c.putter && putterLocked);               // putter: greens only
       s.classList.toggle('worn', !isBroken && f >= 0.5 && f < 0.8);
       s.classList.toggle('cracked', !isBroken && f >= 0.8);
-      s.title = !c.dur ? (putterLocked ? `${c.name} – unbreakable, but greens only` : `${c.name} – unbreakable (greens only)`) : isBroken ? `${c.name} – BROKEN` : `${c.name} – ${w}/${c.dur} bashes of wear`;
+      s.title = !c.dur ? (putterLocked ? `${c.name} – unbreakable, but greens only` : `${c.name} – unbreakable (greens only)`) : isBroken ? `${c.name} – BROKEN` : `${c.name} – ${w}/${lim} bashes of wear`;
     }
     const c = CLUBS[idx], w = wear[c.id] || 0;
     if (!c.dur) { this.el.durFill.style.width = '100%'; this.el.durTxt.textContent = 'Unbreakable · greens only'; }
     else {
-      this.el.durFill.style.width = Math.max(0, (1 - w / c.dur) * 100) + '%';
-      this.el.durTxt.textContent = `Durability ${c.dur - w}/${c.dur} · bashing wears it out`;
+      const lim = clubLimit(c, scale);
+      this.el.durFill.style.width = Math.max(0, (1 - w / lim) * 100) + '%';
+      this.el.durTxt.textContent = `Durability ${lim - w}/${lim} · bashing wears it out`;
     }
   }
 

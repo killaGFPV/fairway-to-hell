@@ -15,13 +15,13 @@ const PLUG = [0.12, 0.35, 0.5, 0.7, 0.02, 0.08, 0.1, 1, 0.55, 0.15, 0.3];
 
 // dur = how many creature hits a club survives when used to bash (the putter is sturdy and never breaks).
 export const CLUBS = [
-  { id: 'DR', name: 'Driver', speed: 66, launch: 11, spin: 2500, disp: 1.0, dur: 10 },
-  { id: '3W', name: '3 Wood', speed: 60, launch: 13, spin: 3300, disp: 0.95, dur: 12 },
-  { id: '5I', name: '5 Iron', speed: 52, launch: 16, spin: 5000, disp: 0.85, dur: 14 },
-  { id: '7I', name: '7 Iron', speed: 46, launch: 21, spin: 6400, disp: 0.8, dur: 16 },
-  { id: '9I', name: '9 Iron', speed: 40, launch: 26, spin: 7600, disp: 0.75, dur: 18 },
-  { id: 'PW', name: 'Pitching Wedge', speed: 34, launch: 32, spin: 8800, disp: 0.7, dur: 20 },
-  { id: 'SW', name: 'Sand Wedge', speed: 28, launch: 40, spin: 9500, disp: 0.7, dur: 22 },
+  { id: 'DR', name: 'Driver', speed: 66, launch: 11, spin: 2500, disp: 1.0, dur: 8 },
+  { id: '3W', name: '3 Wood', speed: 60, launch: 13, spin: 3300, disp: 0.95, dur: 9 },
+  { id: '5I', name: '5 Iron', speed: 52, launch: 16, spin: 5000, disp: 0.85, dur: 11 },
+  { id: '7I', name: '7 Iron', speed: 46, launch: 21, spin: 6400, disp: 0.8, dur: 12 },
+  { id: '9I', name: '9 Iron', speed: 40, launch: 26, spin: 7600, disp: 0.75, dur: 14 },
+  { id: 'PW', name: 'Pitching Wedge', speed: 34, launch: 32, spin: 8800, disp: 0.7, dur: 15 },
+  { id: 'SW', name: 'Sand Wedge', speed: 28, launch: 40, spin: 9500, disp: 0.7, dur: 17 },
   { id: 'PT', name: 'Putter', speed: 7.2, launch: 0, spin: 0, disp: 0.25, putter: true },
 ];
 
