@@ -39,9 +39,9 @@
    "2": 0.05
   },
   "brute": {
-   "0": 0.0195,
-   "1": 0.035,
-   "2": 0.065
+   "0": 0.024,
+   "1": 0.042,
+   "2": 0.075
   },
   "crawler": {
    "0": 0.0145,
@@ -54,9 +54,9 @@
    "2": 0.052
   },
   "wraith": {
-   "0": 0.016,
-   "1": 0.03,
-   "2": 0.055
+   "0": 0.02,
+   "1": 0.038,
+   "2": 0.07
   }
  },
  "types": {
@@ -74,8 +74,10 @@
     "m_thighR",
     "m_shinR",
     "m_footR",
+    "m_hips",
     "m_torso",
     "m_head",
+    "m_jaw",
     "m_upperarmL",
     "m_forearmL",
     "m_upperarmR",
@@ -83,7 +85,7 @@
    ]
   },
   "brute": {
-   "vs": 1.45,
+   "vs": 1.0,
    "clips": {
     "walk": 48,
     "attack": 24,
@@ -96,8 +98,14 @@
     "m_thighR",
     "m_shinR",
     "m_footR",
+    "m_hips",
+    "m_flapF",
+    "m_flapB",
     "m_torso",
+    "m_chest",
+    "m_flag",
     "m_head",
+    "m_jaw",
     "m_upperarmL",
     "m_forearmL",
     "m_upperarmR",
@@ -112,10 +120,19 @@
     "idle": 48
    },
    "parts": [
-    "m_body",
+    "m_hips",
+    "m_legL",
+    "m_shinL",
+    "m_legR",
+    "m_chest",
     "m_head",
+    "m_jaw",
     "m_armL",
-    "m_armR"
+    "m_forearmL",
+    "m_handL",
+    "m_armR",
+    "m_forearmR",
+    "m_handR"
    ]
   },
   "hound": {
@@ -127,12 +144,20 @@
    },
    "parts": [
     "m_body",
+    "m_hips",
+    "m_neck",
     "m_head",
+    "m_jaw",
     "m_tail",
+    "m_tail2",
     "m_legFL",
-    "m_legFR",
+    "m_pawFL",
     "m_legBL",
-    "m_legBR"
+    "m_pawBL",
+    "m_legFR",
+    "m_pawFR",
+    "m_legBR",
+    "m_pawBR"
    ]
   },
   "wraith": {
@@ -144,9 +169,15 @@
    },
    "parts": [
     "m_body",
+    "m_skirt",
+    "m_skirt2",
     "m_head",
+    "m_jaw",
+    "m_bag",
     "m_armL",
-    "m_armR"
+    "m_foreL",
+    "m_armR",
+    "m_foreR"
    ]
   }
  }

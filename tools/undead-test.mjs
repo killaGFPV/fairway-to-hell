@@ -64,7 +64,7 @@ check('grey hair over dark sides', share(z0.parts.m_head, (r, g, b) => Math.abs(
 check('wide white eyes and a red mouth', share(z0.parts.m_head, (r, g, b) => r > 200 && g > 200 && b > 190) > 0.01 && share(z0.parts.m_head, (r, g, b) => r > 130 && g < 50 && b < 50) > 0.003);
 check('bandaged tan hands', share(z0.parts.m_forearmR, (r, g, b) => r > 110 && r < 190 && g > 80 && b < 110 && r > b * 1.4) > 0.1);
 check('the right hand holds a golf club: a long thin forearm part (> 0.8 m of club) with a white head', (() => { z0.parts.m_forearmR.geometry.computeBoundingBox(); const bb = z0.parts.m_forearmR.geometry.boundingBox; return bb.max.z > 0.75 && share(z0.parts.m_forearmR, (r, g, b) => r > 200 && g > 200 && b > 190) > 0.02; })());
-check('the brute is the same body, bigger and without the club or the hair', (() => { const b = buildUndead('brute', mat, 0); const bb = new THREE.Box3().setFromObject(b.root, true), zb = new THREE.Box3().setFromObject(z0.root, true); return bb.max.y > zb.max.y * 1.25 && b.parts.m_forearmR.geometry.boundingBox === null || (b.parts.m_forearmR.geometry.computeBoundingBox(), b.parts.m_forearmR.geometry.boundingBox.max.z < 0.3); })());
+check('the brute towers over the zombie and carries no club', (() => { const b = buildUndead('brute', mat, 0); const bb = new THREE.Box3().setFromObject(b.root, true), zb = new THREE.Box3().setFromObject(z0.root, true); return bb.max.y > zb.max.y * 1.25 && b.parts.m_forearmR.geometry.boundingBox === null || (b.parts.m_forearmR.geometry.computeBoundingBox(), b.parts.m_forearmR.geometry.boundingBox.max.z < 0.3); })());
 check('glowing eyes survive on the hound and wraith (glow bits)', ['hound', 'wraith'].every((t) => { const u = buildUndead(t, mat, 0); let g = 0; u.root.traverse((o) => { if (o.isMesh) { const c = o.geometry.attributes.vcol.array; for (let i = 3; i < c.length; i += 4) if ((c[i] >> 5) >= 6) g++; } }); return g > 20; }));
 
 // ---- clips drive the creature
@@ -78,10 +78,10 @@ const angleX = (o) => new THREE.Euler().setFromQuaternion(o.quaternion, 'XYZ').x
   check('...and the arms stay raised in front of the body (zombie pose)', samples.slice(20).every((s) => s[2] < -1.2 && s[2] > -1.7));
   for (let i = 0; i < 40; i++) { e.timer += 0.016; z.anim(e, 0.016, false, 0); }
   check('standing still: the legs settle (idle clip)', Math.abs(angleX(joint(z, 'thighL'))) < 0.05);
-  const before = angleX(joint(z, 'upperarmL'));
-  for (let i = 0; i < 30; i++) z.anim(e, 0.016, false, 0.5);
-  check('attacking: the arms (and the club) swing over and down hard', angleX(joint(z, 'upperarmL')) < before - 0.4);
-  check('...with the torso lunging forward', angleX(joint(z, 'torso')) > 0.2);
+  const at = (p) => { for (let i = 0; i < 30; i++) z.anim(e, 0.016, false, 1 - p); return [angleX(joint(z, 'upperarmR')), angleX(joint(z, 'torso')), angleX(joint(z, 'jaw'))]; };
+  const wind = at(0.28), hit = at(0.5);
+  check('attacking: the club is hauled back over the shoulder, jaws gaping, and has chopped down when the blow lands', wind[0] < -2.3 && wind[2] > 0.6 && hit[0] > wind[0] + 1.2, `arm ${wind[0].toFixed(2)} -> ${hit[0].toFixed(2)} rad`);
+  check('...with the torso lunging forward', wind[1] < 0 && hit[1] > 0.2);
 }
 for (const t of ['crawler', 'hound', 'wraith', 'brute']) {
   const u = buildUndead(t, mat, 0), e = { phase: 0, timer: 0 };
@@ -95,9 +95,31 @@ for (const t of ['crawler', 'hound', 'wraith', 'brute']) {
 }
 {
   const u = buildUndead('hound', mat, 0), e = { phase: 0, timer: 0 };
-  let ok = true;
-  for (let i = 0; i < 40; i++) { e.phase += 0.25; u.anim(e, 0.016, true, 0); const fl = angleX(joint(u, 'legFL')), br = angleX(joint(u, 'legBR')), fr = angleX(joint(u, 'legFR')); if (Math.abs(fl - br) > 0.05 || Math.abs(fl + fr) > 0.05) ok = false; }
-  check('hellhound gallop: front-left and back-right swing together, opposite to front-right', ok);
+  let pair = 0, opp = 0, lo = 9, hi = -9, jaw = 9;
+  for (let i = 0; i < 40; i++) {
+    e.phase += 0.25; u.anim(e, 0.016, true, 0);
+    const fl = angleX(joint(u, 'legFL')), fr = angleX(joint(u, 'legFR')), bl = angleX(joint(u, 'legBL')), br = angleX(joint(u, 'legBR'));
+    pair = Math.max(pair, Math.abs(fl - fr), Math.abs(bl - br));
+    opp = Math.max(opp, Math.abs((fl - 0.15) + (bl + 0.1)));
+    lo = Math.min(lo, fl); hi = Math.max(hi, fl);
+    jaw = Math.min(jaw, angleX(joint(u, 'jaw')));
+  }
+  check('hellhound gallop: the forelegs reach together (the left leading), the hind legs together', pair > 0.1 && pair < 0.6, `largest left-right difference ${pair.toFixed(2)} rad`);
+  check('...the hind legs gather under the body as the forelegs sweep back', opp < 0.15, `${opp.toFixed(2)} rad`);
+  check('...with a long stride', hi - lo > 1.4, `${(hi - lo).toFixed(2)} rad`);
+  check('...and the jaws open', jaw > 0.15, `${jaw.toFixed(2)} rad`);
+  const a = { phase: 0, timer: 0 }, at = (p) => { for (let i = 0; i < 30; i++) u.anim(a, 0.016, false, 1 - p); return angleX(joint(u, 'jaw')); };
+  check('hellhound bite: the jaws gape as it springs and are shut just after the bite lands', at(0.44) > 0.8 && at(0.56) < 0.15, `${at(0.44).toFixed(2)} -> ${at(0.56).toFixed(2)} rad`);
+}
+{
+  const u = buildUndead('crawler', mat, 0), e = { phase: 0, timer: 0 }, v = new THREE.Vector3();
+  let lo = 9, hi = -9, apart = 0;
+  for (let i = 0; i < 60; i++) {
+    e.phase += 0.1; u.anim(e, 0.016, true, 0); u.root.updateMatrixWorld(true);
+    const l = joint(u, 'handL').getWorldPosition(v).clone(), r = joint(u, 'handR').getWorldPosition(v).clone();
+    lo = Math.min(lo, l.y, r.y); hi = Math.max(hi, l.y, r.y); apart = Math.max(apart, Math.abs(l.z - r.z));
+  }
+  check('crawler: it hauls itself along arm over arm, each hand planted on the ground and lifted to reach again', lo > 0.02 && lo < 0.06 && hi > 0.15 && apart > 0.4, `wrist height ${lo.toFixed(2)}..${hi.toFixed(2)} m, hands up to ${apart.toFixed(2)} m apart`);
 }
 
 // ---- the creature system plays them, and picks the level of detail from the camera

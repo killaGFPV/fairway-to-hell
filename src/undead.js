@@ -32,11 +32,11 @@ export const UNDEAD = {
     ],
   },
   crawler: {
-    asset: 'crawler', cyc: (ph) => (ph * 1.4) / (2 * Math.PI),
+    asset: 'crawler', cyc: (ph) => (ph * 2.0) / (2 * Math.PI),        // 2.5 arm-over-arm cycles a second, 1.07 m each
     variants: [{ name: 'Crawler', pal: { shirt: 0x4aa8d8, hair: 0x6a5238, skin: 0x6aa84a } }],
   },
   hound: {
-    asset: 'hound', cyc: (ph) => (ph * 1.8) / (2 * Math.PI),
+    asset: 'hound', cyc: (ph) => (ph * 1.1) / (2 * Math.PI),          // one gallop stride per clip: ~2.9 strides a second, 2.3 m each
     variants: [{ name: 'Hellhound', pal: { eye: 0xff2010, claw: 0x1a1010, skin_rot: 0x3a0f0a } }],
   },
   brute: {
@@ -45,7 +45,7 @@ export const UNDEAD = {
   },
   wraith: {
     asset: 'wraith', cyc: (ph) => (ph * 0.5) / (2 * Math.PI),
-    variants: [{ name: 'Wraith', pal: { eye: 0x70ffa0, claw: 0x201830, bone: 0xb8c8c0 } }],
+    variants: [{ name: 'Wraith', pal: { eye: 0x70ffa0, claw: 0x201830, bone: 0xb8c8c0, cloak: 0x2b2140, cloak_dark: 0x181222 } }],
   },
 };
 
