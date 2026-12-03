@@ -268,9 +268,9 @@ export class PropField {
       const y = terrain.visualHeightAt(p.x, p.z) - 0.12;
       const sc = sp ? p.scale * SPECIES_SCALE : p.scale;
       if (sp) {
-        const m = sp.meta;
+        const m = sp.meta, c = m.crowns[vi], cs = Math.cos(p.rot), sn = Math.sin(p.rot);       // the crown is not always above the trunk (a leaning cypress): turn its centre with the tree
         colliders.add({ kind: 'trunk', x: p.x, z: p.z, y, h: m.trunk.h * sc, r: m.trunk.r * sc });
-        colliders.add({ kind: 'canopy', x: p.x, y: y + m.canopy.y * sc, z: p.z, r: m.canopy.r * sc });
+        colliders.add({ kind: 'canopy', x: p.x + (c.x * cs + c.z * sn) * sc, y: y + c.y * sc, z: p.z + (c.z * cs - c.x * sn) * sc, r: c.r * sc, ry: c.ry * sc });
       } else if (p.type === 'treeLush') {
         colliders.add({ kind: 'trunk', x: p.x, z: p.z, y, h: 5 * sc, r: 0.62 * sc });
         colliders.add({ kind: 'canopy', x: p.x, y: y + 6.8 * sc, z: p.z, r: 3.3 * sc });

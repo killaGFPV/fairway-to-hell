@@ -22,18 +22,18 @@ export async function loadTreeAssets(base, levels = TREE_LEVELS) {
 
 export const treesLoaded = () => hasAsset('trees:mid') || hasAsset('trees:hi') || hasAsset('trees:far');
 
-/** The trees.json metadata ({ levels, slots, species: { gum: { variants, trunk, canopy, palettes, ... } } }) or null when no tree level is loaded. */
+/** The trees.json metadata ({ levels, slots, species: { gum: { variants, trunk: {r, h}, crowns: [{x, y, z, r, ry} per variant], palettes, ... } } }) or null when no tree level is loaded. */
 export function treeMeta() {
   for (const l of ['mid', 'hi', 'far']) if (hasAsset(`trees:${l}`)) return getAsset(`trees:${l}`).meta;
   return null;
 }
 
 /**
- * The vsl wind attribute for a geometry in the game's voxel format whose voxels sit on a lattice of `res` metres (grid lines at multiples of res):
+ * The vsl wind attribute for a geometry in the game's voxel format whose voxels sit on a lattice of `res` metres (grid lines at origin + n * res):
  * per vertex (seed, size, axis, 255) for leaf voxels, zeros elsewhere. As voxel.js does when it builds a model with `slide`: the axis is the one the
  * voxel's outward face lies on (exposed on one side and supported on the other), and the voxel then slides along the other two.
  */
-export function slideData(geo, res) {
+export function slideData(geo, res, origin = [0, 0, 0]) {
   const pos = geo.attributes.position, nor = geo.attributes.normal, vc = geo.attributes.vcol.array, idx = geo.index.array;
   const n = pos.count, out = new Uint8Array(n * 4);
   const tris = idx.length / 3;
@@ -46,9 +46,9 @@ export function slideData(geo, res) {
     const sign = (ax === 0 ? nx : ax === 1 ? ny : nz) > 0 ? 1 : 0;
     const I = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
-      const get = k === 0 ? 'getX' : k === 1 ? 'getY' : 'getZ';
-      if (k === ax) I[k] = Math.round(pos[get](a) / res) - sign;                         // the face lies on a grid plane: the voxel is behind it
-      else I[k] = Math.floor((pos[get](a) + pos[get](b) + pos[get](c)) / 3 / res);           // the triangle's middle is inside the face
+      const get = k === 0 ? 'getX' : k === 1 ? 'getY' : 'getZ', o = origin[k] || 0;
+      if (k === ax) I[k] = Math.round((pos[get](a) - o) / res) - sign;                         // the face lies on a grid plane: the voxel is behind it
+      else I[k] = Math.floor(((pos[get](a) + pos[get](b) + pos[get](c)) / 3 - o) / res);           // the triangle's middle is inside the face
     }
     const key = (I[0] + 2048) + 4096 * ((I[1] + 2048) + 4096 * (I[2] + 2048));
     faceKey[t] = key;
@@ -85,7 +85,8 @@ export function treeGeometry(species, variant, level, paletteName = 'lush') {
   const palette = slots.map((s) => hexRgb(parseInt(String(pal?.[s] ?? '#ff00ff').slice(1), 16)));
   const g = colorGeometry(name, `${species}_v${variant % (sp.variants || 1)}`, palette, `${species}|${paletteName}`);
   if (g && !slid.has(g)) {
-    g.setAttribute('vsl', new THREE.BufferAttribute(slideData(g, meta.levels[level].res), 4, true));
+    const lv = meta.levels[level];
+    g.setAttribute('vsl', new THREE.BufferAttribute(slideData(g, lv.res, lv.origin), 4, true));
     slid.add(g);
   }
   return g;

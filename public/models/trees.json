@@ -1,0 +1,536 @@
+{
+ "version": 1,
+ "levels": {
+  "hi": {
+   "res": 0.25,
+   "origin": [
+    0.0,
+    -0.1,
+    0.0
+   ]
+  },
+  "mid": {
+   "res": 0.45,
+   "origin": [
+    0.0,
+    -0.1,
+    0.0
+   ]
+  },
+  "far": {
+   "res": 0.8,
+   "origin": [
+    -0.4,
+    -0.1,
+    -0.4
+   ]
+  }
+ },
+ "slots": {
+  "gum": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "twig",
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_dark"
+  ],
+  "fig": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "root",
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_dark",
+   "fruit"
+  ],
+  "hoop": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "branch",
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_dark"
+  ],
+  "palm": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "crown",
+   "frond_a",
+   "frond_b",
+   "frond_c",
+   "frond_dry",
+   "fruit"
+  ],
+  "jacaranda": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "leaf",
+   "leaf_b",
+   "bloom_a",
+   "bloom_b",
+   "bloom_c"
+  ],
+  "paperbark": [
+   "bark",
+   "bark_dark",
+   "bark_peel",
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_dark",
+   "brush"
+  ],
+  "cypress": [
+   "bark",
+   "bark_dark",
+   "bark_light",
+   "deadwood",
+   "leaf_a",
+   "leaf_b",
+   "leaf_c",
+   "leaf_dark"
+  ]
+ },
+ "species": {
+  "gum": {
+   "label": "Ghost gum",
+   "variants": 2,
+   "height": 11.9,
+   "trunk": {
+    "r": 0.42,
+    "h": 5.4
+   },
+   "crowns": [
+    {
+     "x": 0.88,
+     "y": 9.15,
+     "z": 0.88,
+     "r": 6.42,
+     "ry": 2.48
+    },
+    {
+     "x": 1.88,
+     "y": 7.77,
+     "z": -2.38,
+     "r": 6.3,
+     "ry": 4.36
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#ece6d6",
+     "bark_dark": "#b8ae9a",
+     "bark_light": "#faf8f0",
+     "twig": "#c8b49c",
+     "leaf_a": "#5fae7c",
+     "leaf_b": "#4c9a72",
+     "leaf_c": "#98d39a",
+     "leaf_dark": "#3f8265"
+    },
+    "dry": {
+     "bark": "#e4dac4",
+     "bark_dark": "#a99c84",
+     "bark_light": "#f4efe2",
+     "twig": "#b89c7e",
+     "leaf_a": "#9cab62",
+     "leaf_b": "#86934f",
+     "leaf_c": "#c6cc8c",
+     "leaf_dark": "#6c7444"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 4772,
+     "voxels": 3125
+    },
+    "mid": {
+     "quads": 1508,
+     "voxels": 601
+    },
+    "far": {
+     "quads": 511,
+     "voxels": 157
+    }
+   }
+  },
+  "fig": {
+   "label": "Moreton Bay fig",
+   "variants": 2,
+   "height": 10.15,
+   "trunk": {
+    "r": 1.0,
+    "h": 3.2
+   },
+   "crowns": [
+    {
+     "x": 0.38,
+     "y": 7.27,
+     "z": -0.12,
+     "r": 6.05,
+     "ry": 2.93
+    },
+    {
+     "x": -0.38,
+     "y": 7.02,
+     "z": 0.38,
+     "r": 6.12,
+     "ry": 2.9
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#948f83",
+     "bark_dark": "#6c685e",
+     "bark_light": "#b0ab9d",
+     "root": "#857f72",
+     "leaf_a": "#2f9c3e",
+     "leaf_b": "#26843a",
+     "leaf_c": "#5cc24e",
+     "leaf_dark": "#1f6e35",
+     "fruit": "#ff8a2a"
+    },
+    "dry": {
+     "bark": "#8e8678",
+     "bark_dark": "#655f55",
+     "bark_light": "#a8a090",
+     "root": "#7d7568",
+     "leaf_a": "#6f9634",
+     "leaf_b": "#5e822e",
+     "leaf_c": "#a3b84e",
+     "leaf_dark": "#4b6a29",
+     "fruit": "#ff6a1a"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 6123,
+     "voxels": 15633
+    },
+    "mid": {
+     "quads": 1901,
+     "voxels": 2749
+    },
+    "far": {
+     "quads": 598,
+     "voxels": 519
+    }
+   }
+  },
+  "hoop": {
+   "label": "Hoop pine",
+   "variants": 2,
+   "height": 14.65,
+   "trunk": {
+    "r": 0.43,
+    "h": 12.9
+   },
+   "crowns": [
+    {
+     "x": 0.12,
+     "y": 8.4,
+     "z": -0.12,
+     "r": 3.03,
+     "ry": 6.25
+    },
+    {
+     "x": 0.12,
+     "y": 7.2,
+     "z": 0.12,
+     "r": 3.58,
+     "ry": 5.56
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#82684f",
+     "bark_dark": "#5c4a39",
+     "bark_light": "#a08468",
+     "branch": "#6e5643",
+     "leaf_a": "#2b8f4a",
+     "leaf_b": "#227c41",
+     "leaf_c": "#4bb05a",
+     "leaf_dark": "#1b6638"
+    },
+    "dry": {
+     "bark": "#7c6650",
+     "bark_dark": "#584838",
+     "bark_light": "#9a8066",
+     "branch": "#6a5442",
+     "leaf_a": "#5e8a3c",
+     "leaf_b": "#4f7834",
+     "leaf_c": "#8aa850",
+     "leaf_dark": "#3f612c"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 3528,
+     "voxels": 1532
+    },
+    "mid": {
+     "quads": 1146,
+     "voxels": 396
+    },
+    "far": {
+     "quads": 463,
+     "voxels": 146
+    }
+   }
+  },
+  "palm": {
+   "label": "Cabbage palm",
+   "variants": 2,
+   "height": 11.65,
+   "trunk": {
+    "r": 0.3,
+    "h": 8.9
+   },
+   "crowns": [
+    {
+     "x": 0.62,
+     "y": 9.65,
+     "z": 0.38,
+     "r": 3.67,
+     "ry": 2.25
+    },
+    {
+     "x": -1.62,
+     "y": 8.4,
+     "z": 1.12,
+     "r": 3.76,
+     "ry": 2.32
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#a8957a",
+     "bark_dark": "#786950",
+     "bark_light": "#c6b496",
+     "crown": "#80924c",
+     "frond_a": "#48b046",
+     "frond_b": "#389b3f",
+     "frond_c": "#82d35a",
+     "frond_dry": "#bb9550",
+     "fruit": "#ff8c1a"
+    },
+    "dry": {
+     "bark": "#a28e72",
+     "bark_dark": "#73644c",
+     "bark_light": "#bfac8e",
+     "crown": "#8c8a48",
+     "frond_a": "#93a648",
+     "frond_b": "#7d903e",
+     "frond_c": "#bcc566",
+     "frond_dry": "#b08442",
+     "fruit": "#ff6a12"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 2786,
+     "voxels": 955
+    },
+    "mid": {
+     "quads": 958,
+     "voxels": 308
+    },
+    "far": {
+     "quads": 411,
+     "voxels": 123
+    }
+   }
+  },
+  "jacaranda": {
+   "label": "Jacaranda",
+   "variants": 2,
+   "height": 8.15,
+   "trunk": {
+    "r": 0.42,
+    "h": 2.3
+   },
+   "crowns": [
+    {
+     "x": 0.12,
+     "y": 6.28,
+     "z": -0.12,
+     "r": 4.66,
+     "ry": 1.89
+    },
+    {
+     "x": 0.88,
+     "y": 5.28,
+     "z": 0.38,
+     "r": 4.71,
+     "ry": 1.75
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#5e4a3d",
+     "bark_dark": "#40322a",
+     "bark_light": "#7c6352",
+     "leaf": "#52a442",
+     "leaf_b": "#3f8c3c",
+     "bloom_a": "#9d74ea",
+     "bloom_b": "#8058d4",
+     "bloom_c": "#caa8fa"
+    },
+    "dry": {
+     "bark": "#5a4a3e",
+     "bark_dark": "#3e322a",
+     "bark_light": "#766252",
+     "leaf": "#7f9a3e",
+     "leaf_b": "#6a8436",
+     "bloom_a": "#a68cc4",
+     "bloom_b": "#8a70ae",
+     "bloom_c": "#c8b4dc"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 3312,
+     "voxels": 3825
+    },
+    "mid": {
+     "quads": 982,
+     "voxels": 661
+    },
+    "far": {
+     "quads": 313,
+     "voxels": 137
+    }
+   }
+  },
+  "paperbark": {
+   "label": "Paperbark",
+   "variants": 2,
+   "height": 8.15,
+   "trunk": {
+    "r": 0.5,
+    "h": 2.8
+   },
+   "crowns": [
+    {
+     "x": -0.12,
+     "y": 4.53,
+     "z": -0.12,
+     "r": 4.11,
+     "ry": 3.73
+    },
+    {
+     "x": 0.62,
+     "y": 4.15,
+     "z": 0.38,
+     "r": 4.45,
+     "ry": 3.31
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#f0e8d6",
+     "bark_dark": "#cdbd9e",
+     "bark_peel": "#bc8f68",
+     "leaf_a": "#2f9545",
+     "leaf_b": "#267e3e",
+     "leaf_c": "#55b452",
+     "leaf_dark": "#1f6a38",
+     "brush": "#cc472c"
+    },
+    "dry": {
+     "bark": "#e8dcc4",
+     "bark_dark": "#c2ae8c",
+     "bark_peel": "#ad7f5a",
+     "leaf_a": "#6a8f3a",
+     "leaf_b": "#597b33",
+     "leaf_c": "#93ad55",
+     "leaf_dark": "#46632b",
+     "brush": "#b34a2c"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 3312,
+     "voxels": 2430
+    },
+    "mid": {
+     "quads": 1060,
+     "voxels": 459
+    },
+    "far": {
+     "quads": 337,
+     "voxels": 108
+    }
+   }
+  },
+  "cypress": {
+   "label": "Monterey cypress",
+   "variants": 2,
+   "height": 6.9,
+   "trunk": {
+    "r": 0.55,
+    "h": 3.0
+   },
+   "crowns": [
+    {
+     "x": 4.12,
+     "y": 4.9,
+     "z": 0.38,
+     "r": 3.21,
+     "ry": 2.4
+    },
+    {
+     "x": -2.38,
+     "y": 5.03,
+     "z": -2.62,
+     "r": 3.05,
+     "ry": 3.05
+    }
+   ],
+   "palettes": {
+    "lush": {
+     "bark": "#735a4a",
+     "bark_dark": "#4d3c33",
+     "bark_light": "#927866",
+     "deadwood": "#bdb3a2",
+     "leaf_a": "#2e8946",
+     "leaf_b": "#24743d",
+     "leaf_c": "#4fa452",
+     "leaf_dark": "#1c5d33"
+    },
+    "dry": {
+     "bark": "#6f594a",
+     "bark_dark": "#4a3b32",
+     "bark_light": "#8c7564",
+     "deadwood": "#c4b8a4",
+     "leaf_a": "#5d7f3a",
+     "leaf_b": "#4d6c32",
+     "leaf_c": "#839e4e",
+     "leaf_dark": "#3c5629"
+    }
+   },
+   "stats": {
+    "hi": {
+     "quads": 2434,
+     "voxels": 2661
+    },
+    "mid": {
+     "quads": 718,
+     "voxels": 456
+    },
+    "far": {
+     "quads": 241,
+     "voxels": 102
+    }
+   }
+  }
+ }
+}

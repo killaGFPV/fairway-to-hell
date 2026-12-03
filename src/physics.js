@@ -170,7 +170,7 @@ export class Ball {
           }
         }
       } else if (c.kind === 'canopy') {
-        const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z;
+        const dx = p.x - c.x, dy = (p.y - c.y) * (c.ry ? c.r / c.ry : 1), dz = p.z - c.z;          // a ball, or a spheroid: horizontal radius r, vertical radius ry
         if (dx * dx + dy * dy + dz * dz < c.r * c.r) {
           const k = Math.max(0, 1 - 2.6 * dt);
           v.x *= k; v.z *= k; v.y *= 1 - 1.2 * dt; v.y -= 4 * dt;

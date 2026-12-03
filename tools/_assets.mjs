@@ -27,4 +27,8 @@ export async function loadTestAssets(_unused = 1, which = ['golfer', 'clubs'], g
     else throw new Error('unknown asset ' + n);
   }
 }
+/** The Blender trees at the given levels, registered as "trees:hi" etc. with trees.json as their metadata (what src/treeassets.js loadTreeAssets does). */
+export async function loadTestTrees(levels = ['hi', 'mid', 'far']) {
+  for (const l of levels) await register(`trees:${l}`, `trees.${l}.glb`, 'trees.json');
+}
 export const modelsDir = dir;

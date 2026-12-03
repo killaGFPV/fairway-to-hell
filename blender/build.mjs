@@ -1,4 +1,4 @@
-// Rebuilds every character (models, rigs, animation clips) in Blender and writes public/models/*.glb + .json and blender/src/*.blend.
+// Rebuilds every character (models, rigs, animation clips) and the trees in Blender and writes public/models/*.glb + .json and blender/src/*.blend.
 //   npm run models                       (finds Blender automatically; or set BLENDER=C:\path\to\blender.exe)
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -22,7 +22,7 @@ function findBlender() {
 const blender = findBlender();
 if (!blender) { console.error('Blender not found. Install it from blender.org or set BLENDER to its executable.'); process.exit(1); }
 console.log('Blender:', blender);
-for (const script of ['golfer.py', 'enemies.py']) {
+for (const script of ['golfer.py', 'enemies.py', 'trees.py']) {          // (trees.py takes its three levels of detail from its own table and ignores --subs)
   console.log(`\n== ${script}`);
   const r = spawnSync(blender, ['-b', '--factory-startup', '-P', join(here, script), '--', '--out', join(root, 'public', 'models'), '--subs', '1,2', '--blend', join(here, 'src')], { stdio: 'inherit' });
   if (r.status !== 0) { console.error(`${script} failed`); process.exit(r.status || 1); }

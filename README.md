@@ -58,12 +58,12 @@ Match play shows your rival's golfer in a side-view window (`V` cycles the angle
 Courses are shared three ways: **Share online** in the editor / **Courses** library (stored in `server/data/courses.json`), a self-contained
 `?course=` link, or the plain `FTH1:` course code.
 
-## Characters (Blender)
+## Characters and trees (Blender)
 
-The golfer, his clubs, his golf bag and every creature are sculpted, rigged and animated in Blender and exported as GLB:
+The golfer, his clubs, his golf bag, every creature and seven kinds of tree are sculpted (the characters also rigged and animated) in Blender and exported as GLB:
 
 ```
-npm run models     # runs blender/golfer.py and blender/enemies.py headless (needs Blender; set BLENDER=... if it is not found)
+npm run models     # runs blender/golfer.py, blender/enemies.py and blender/trees.py headless (needs Blender; set BLENDER=... if it is not found)
 ```
 
 Shapes are signed-distance sculpts (spheres, capsules, rounded boxes, smooth unions: `blender/sculpt.py`) sampled on a fine voxel grid, so the
@@ -74,3 +74,12 @@ and the frame-rate governor pushes them coarser when the frame rate drops.
 Sources: `blender/voxlib.py` (rigging, animation and export helpers), `blender/sculpt.py`, `blender/golfer.py`, `blender/enemies.py`; the `.blend` files land in
 `blender/src`, the game's assets in `public/models`. Voxel colours are palette slots, so outfits, skin tones and zombie variants are applied at runtime
 (`src/looks.js`, `src/undead.js`). `tools/browser.mjs` drives a headless Edge/Chrome for screenshots (add `?q=low` there: software GL mangles the bloom pass).
+
+**Trees:** a ghost gum, Moreton Bay fig, hoop pine, cabbage palm, jacaranda, paperbark and Monterey cypress, two individuals of each
+(`blender/trees.py` → `public/models/trees.{hi,mid,far}.glb` + `trees.json`). The same shapes are sampled at 25, 45 and 80 cm voxels: the fine
+one is drawn within 55 m of the action, the middle one to 170 m, the coarse one beyond (a phone loads the middle and coarse ones only). A course's
+**biome** (`src/flora.js`: mixed, classic, subtropical, pines, coastal, palms) decides which species stand where the generator plants a tree; the
+Brisbane courses are subtropical, Augusta pines, Pebble Beach coastal, Sawgrass palms, and a random course rolls one. The biome never moves a tree
+and is not part of a course's leaderboard key. Each tree's trunk and crown sizes for the ball (the trunk bounces it, the leaves drag it) are measured
+from the model and written to `trees.json`; leaf voxels rustle in the wind like the game's own tree (`src/treeassets.js`). To review the models:
+`blender -b --factory-startup -P blender/trees.py -- --only gum,fig --preview blender/previews` renders contact sheets without exporting.
