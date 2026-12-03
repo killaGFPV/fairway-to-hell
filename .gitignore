@@ -7,3 +7,4 @@ vite.err
 shots
 tools/osm-cache
 blender/previews
+blender/__pycache__
