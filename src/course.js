@@ -1,5 +1,6 @@
 import { makeNoise, mulberry32, rnd, smoothstep, clamp, lerp, TAU } from './util.js';
 import { SURF } from './terrain.js';
+import { cleanBiome, pickSpecies } from './flora.js';
 
 export const PARS = [4, 3, 5, 4, 4, 3, 4, 5, 4];
 
@@ -117,6 +118,7 @@ export function generateHole(index, seed, cell, opts = {}) {
   const kind = opts.kind && opts.kind !== 'random' ? opts.kind : picked.kind;
   const side = opts.side ? opts.side : picked.side;
   const D = { lava: opts.lava ?? 1, bunkers: opts.bunkers ?? 1, trees: opts.trees ?? 1 };
+  const biome = cleanBiome(opts.biome);                    // which trees the course grows (flora.js)
   const lay = layoutPoints(rng, par, kind, side, T);
   const { out, corners } = smoothPath(lay.pts, 1.5);
   const NS = out.length - 1;
@@ -397,7 +399,9 @@ export function generateHole(index, seed, cell, opts = {}) {
       if (!test(x, z, s, dAt(x, z), fairW(tAt(x, z)))) continue;
       if (!okSpot(x, z, rMin)) continue;
       claim(x, z, rMin);
-      props.push({ type, x, z, y: heights[idx], rot: pr() * TAU, scale: rnd(pr, scaleRange[0], scaleRange[1]), variant: Math.floor(pr() * 3) });
+      const p = { type, x, z, y: heights[idx], rot: pr() * TAU, scale: rnd(pr, scaleRange[0], scaleRange[1]), variant: Math.floor(pr() * 3) };
+      if (type === 'treeLush') p.species = pickSpecies(biome, pr());           // (the last draw of the spot's stream: nothing else moves with the biome)
+      props.push(p);
       placed++;
     }
   };

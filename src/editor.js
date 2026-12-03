@@ -7,6 +7,7 @@ import {
 } from './courses.js';
 import { courseKey } from './records.js';
 import { cleanSpeeds, greensWord, fairwaysWord } from './speeds.js';
+import { BIOMES, cleanBiome } from './flora.js';
 import { REAL_COURSES } from './realcourses.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -128,6 +129,7 @@ export class CourseEditor {
         <label class="inline">Creature density
           <select id="edEnemy"><option value="0.5">Calm</option><option value="1">Normal</option><option value="1.6">Hellish</option></select></label>
         <label class="inline">Wind <select id="edWind"></select></label>
+        <label class="inline" title="Which trees the course grows">Trees <select id="edBiome"></select></label>
         <label class="inline" title="How fast the greens run (the game's own Stimp scale: 7.8 is the default)">Greens <input type="range" id="edGreens" min="5.5" max="10.5" step="0.1" /> <b id="vGreens"></b></label>
         <label class="inline" title="Soft turf stops the ball; baked fairways let it run">Fairways <input type="range" id="edFair" min="0" max="1" step="0.05" /> <b id="vFair"></b></label>
         <span class="ed-spacer"></span>
@@ -144,6 +146,7 @@ export class CourseEditor {
     const kind = $('#fKind', this.el);
     kind.innerHTML = LAYOUTS.map((l) => `<option value="${l.id}">${l.label}</option>`).join('');
     $('#edWind', this.el).innerHTML = WIND_MODES.map((w) => `<option value="${w.id}">${w.label} (${w.blurb})</option>`).join('') + `<option value="custom">Custom (per hole)</option>`;
+    $('#edBiome', this.el).innerHTML = Object.entries(BIOMES).map(([id, b]) => `<option value="${id}">${b.label}</option>`).join('');
     $('#edCount', this.el).innerHTML = [3, 6, 9, 12, 18].map((n) => `<option value="${n}" ${n === 9 ? 'selected' : ''}>${n} holes</option>`).join('');
 
     // top bar
@@ -192,6 +195,7 @@ export class CourseEditor {
     $('#fRandom', this.el).onclick = () => { const c = randomHoleConfig(rngNow(), this.sel, this.hole.par); this.course.holes[this.sel] = c; this.syncForm(); this.changed(); };
     // footer
     $('#edEnemy', this.el).onchange = (e) => { this.course.enemyRate = +e.target.value; };
+    $('#edBiome', this.el).onchange = (e) => { this.course.biome = e.target.value; };
     $('#edGreens', this.el).oninput = (e) => { this.course.greens = +e.target.value; this.syncSpeeds(); this.schedulePreview(250); };
     $('#edFair', this.el).oninput = (e) => { this.course.fairways = +e.target.value; this.syncSpeeds(); this.schedulePreview(250); };
     $('#edWind', this.el).onchange = (e) => { this.course.windMode = e.target.value; this.syncForm(); this.schedulePreview(0); };
@@ -239,6 +243,7 @@ export class CourseEditor {
     $('#edGreens', this.el).value = s.greens; $('#edFair', this.el).value = s.fairways;
     $('#vGreens', this.el).textContent = `${s.greens.toFixed(1)} ${greensWord(s.greens)}`;
     $('#vFair', this.el).textContent = fairwaysWord(s.fairways);
+    $('#edBiome', this.el).value = cleanBiome(this.course.biome);
   }
 
   msg(t) { const m = $('#edMsg', this.el); m.textContent = t; clearTimeout(this._mt); this._mt = setTimeout(() => (m.textContent = ''), 3500); }

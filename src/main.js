@@ -253,7 +253,7 @@ class Game {
 
     this.holeIndex = i;
     const t0 = performance.now();
-    const hole = generateHole(i, this.seed, this.q.cell, { ...(this.course.holes[i] || {}), windMode: this.course.windMode });
+    const hole = generateHole(i, this.seed, this.q.cell, { ...(this.course.holes[i] || {}), windMode: this.course.windMode, biome: this.course.biome });
     this.hole = hole;
     const terrain = new Terrain(hole.terrain, {
       shadows: this.q.terrainShadows,

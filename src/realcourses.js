@@ -72,6 +72,9 @@ const CREDIT = 'Hole data © OpenStreetMap contributors (ODbL)';
  * windblown but slower). The Brisbane clubs are estimates of ordinary club-level conditions on couch/bent greens and soft, dense couch fairways, not
  * measurements. The game plays slower than the real stimp (speeds.js), so a real reading is scaled onto the game's range: STIMP_TO_GAME.
  */
+/** The trees each course grows (flora.js): the Brisbane clubs sit among gums, figs and palms; Augusta among pines; Pebble Beach has its windswept cypress. */
+const BIOME = { rqgc: 'subtropical', bgc: 'subtropical', nudgee: 'subtropical', pacific: 'subtropical', standrews: 'classic', augusta: 'pines', pebble: 'coastal', sawgrass: 'palms' };
+
 const SPEEDS = {
   rqgc: [10, 0.4], bgc: [9.5, 0.35], nudgee: [9, 0.3], pacific: [9.5, 0.4],
   standrews: [10.5, 0.9], augusta: [12.5, 0.55], pebble: [10.5, 0.75], sawgrass: [11.5, 0.6],
@@ -81,7 +84,7 @@ export const stimpToGame = (stimp) => Math.round(Math.min(10, Math.max(6, 6 + (s
 /** The game course for a definition: scaled yardages or metres, fixed seeds, the course's wind and the normal creature density. */
 function build(def) {
   return sanitizeCourse({
-    name: def.name, enemyRate: 1, windMode: def.windMode, greens: stimpToGame(SPEEDS[def.id][0]), fairways: SPEEDS[def.id][1],
+    name: def.name, enemyRate: 1, windMode: def.windMode, greens: stimpToGame(SPEEDS[def.id][0]), fairways: SPEEDS[def.id][1], biome: BIOME[def.id],
     holes: def.holes.map(([name, par, yards, kind, side, lava, bunkers, trees], i) => ({
       name, par, kind, side, length: Math.round(yards * (def.metres ? METRES_TO_GAME : YARDS_TO_GAME)), seed: seedFor(def.id, i + 1), lava, bunkers, trees, wind: 3,
     })),

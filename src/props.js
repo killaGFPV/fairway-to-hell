@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { VoxelModel, jitter, makeVoxelMaterial, TEX, detail } from './voxel.js';
 import { mulberry32 } from './util.js';
+import { treeGeometry, treeMeta } from './treeassets.js';
 
+const SPECIES_SCALE = 0.85;          // the Blender trees are modelled life-size; scaled down a little so a big gum or fig does not tower over the course
 const SZ = { tree: 0.35, tomb: 0.2, spike: 0.3, ruin: 0.4, cart: 0.2, bones: 0.12, torch: 0.2, pin: 0.1 };
 
 // ---- model recipes --------------------------------------------------------------------------
@@ -232,6 +234,17 @@ export class PropField {
     });
     this.geoHi = tiers(2);
     this.geoFar = tiers(0.5);
+    // the Blender-made species (when their files loaded): geometry per variant for each level. A level that did not load (a phone has no "hi") borrows the next one.
+    this.species = {};
+    const meta = treeMeta();
+    if (meta) {
+      for (const [id, sp] of Object.entries(meta.species)) {
+        const n = sp.variants || 1, tier = (level) => Array.from({ length: n }, (_, v) => treeGeometry(id, v, level));
+        const hi = tier('hi'), mid = tier('mid'), far = tier('far');
+        const fill = (a, b, c) => a.map((g, i) => g || b[i] || c[i]);
+        this.species[id] = { meta: sp, variants: n, lo: fill(mid, hi, far), hi: fill(hi, mid, far), far: fill(far, mid, hi) };
+      }
+    }
     this.meshes = [];
     this.lod = [];
   }
@@ -244,16 +257,21 @@ export class PropField {
     for (const p of props) {
       const list = this.geo[p.type];
       if (!list) continue;
+      const sp = p.type === 'treeLush' && p.species && p.species !== 'classic' ? this.species[p.species] : null;       // a Blender species, when its files are loaded
       const v = p.type === 'treeLush' ? p.variant + (p.variant === 0 && (p.x * 7 | 0) % 5 === 0 ? 3 : 0) : p.variant;
-      const vi = Math.min(v, list.length - 1);
-      const key = `${p.type}|${vi}|${Math.floor(p.x / BUCKET)}|${Math.floor(p.z / BUCKET)}`;
+      const vi = sp ? p.variant % sp.variants : Math.min(v, list.length - 1);
+      const key = `${p.type}|${sp ? p.species : ''}|${vi}|${Math.floor(p.x / BUCKET)}|${Math.floor(p.z / BUCKET)}`;
       let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { type: p.type, vi, items: [] }));
+      if (!b) buckets.set(key, (b = { type: p.type, vi, sp, items: [] }));
       b.items.push(p);
 
       const y = terrain.visualHeightAt(p.x, p.z) - 0.12;
-      const sc = p.scale;
-      if (p.type === 'treeLush') {
+      const sc = sp ? p.scale * SPECIES_SCALE : p.scale;
+      if (sp) {
+        const m = sp.meta;
+        colliders.add({ kind: 'trunk', x: p.x, z: p.z, y, h: m.trunk.h * sc, r: m.trunk.r * sc });
+        colliders.add({ kind: 'canopy', x: p.x, y: y + m.canopy.y * sc, z: p.z, r: m.canopy.r * sc });
+      } else if (p.type === 'treeLush') {
         colliders.add({ kind: 'trunk', x: p.x, z: p.z, y, h: 5 * sc, r: 0.62 * sc });
         colliders.add({ kind: 'canopy', x: p.x, y: y + 6.8 * sc, z: p.z, r: 3.3 * sc });
       } else if (p.type === 'treeDead') {
@@ -264,16 +282,16 @@ export class PropField {
       else if (p.type === 'cart') colliders.add({ kind: 'trunk', x: p.x, z: p.z, y, h: 2 * sc, r: 1.7 * sc });
     }
     for (const b of buckets.values()) {
-      const geo = this.geo[b.type][b.vi];
-      const hiGeo = this.geoHi[b.type]?.[b.vi];
-      const farGeo = this.geoFar[b.type]?.[b.vi];
+      const geo = b.sp ? b.sp.lo[b.vi] : this.geo[b.type][b.vi];
+      const hiGeo = b.sp ? b.sp.hi[b.vi] : this.geoHi[b.type]?.[b.vi];
+      const farGeo = b.sp ? b.sp.far[b.vi] : this.geoFar[b.type]?.[b.vi];
       const im = new THREE.InstancedMesh(geo, this.material, b.items.length);
       const imHi = hiGeo ? new THREE.InstancedMesh(hiGeo, this.material, b.items.length) : null;
       const imFar = farGeo ? new THREE.InstancedMesh(farGeo, this.material, b.items.length) : null;
       b.items.forEach((p, i) => {
         dummy.position.set(p.x, terrain.visualHeightAt(p.x, p.z) - 0.12, p.z);
         dummy.rotation.set(0, p.rot, 0);
-        dummy.scale.setScalar(p.scale);
+        dummy.scale.setScalar(b.sp ? p.scale * SPECIES_SCALE : p.scale);
         dummy.updateMatrix();
         im.setMatrixAt(i, dummy.matrix);
         imHi?.setMatrixAt(i, dummy.matrix);

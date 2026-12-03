@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { Hub } from './hub.mjs';
@@ -10,7 +11,9 @@ import { RecordStore } from './records.mjs';
  * and, when `staticDir` is given, the built game itself. The Vite dev server mounts the same thing, so
  * `npm run dev` and `npm run server` behave identically for players.
  */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.txt': 'text/plain' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
+// sent gzipped to browsers that accept it (the models and scripts shrink to a third or less: a lot for a phone); compressed once and kept
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.glb', '.svg', '.txt', '.webmanifest']);
 const MAX_BODY = 64 * 1024;
 const MAX_MSG = 16 * 1024;
 
@@ -70,16 +73,28 @@ export function createApp({ dataFile = null, recordsFile = null, staticDir = nul
     } catch (e) { return json(res, 400, { error: e.message }); }
   }
 
+  const gzipped = new Map();                   // file -> { mtime, gzipped bytes }
   async function serveStatic(req, res, path) {
     const root = resolve(staticDir);
     let file = normalize(join(root, path === '/' ? 'index.html' : decodeURIComponent(path)));
     if (file !== root && !file.startsWith(root + sep)) { res.statusCode = 403; return res.end('Forbidden'); }
     try { if ((await stat(file)).isDirectory()) file = join(file, 'index.html'); } catch { file = join(root, 'index.html'); }   // unknown path: the game
     try {
-      const data = await readFile(file);
-      res.setHeader('content-type', MIME[extname(file).toLowerCase()] || 'application/octet-stream');
+      let data = await readFile(file);
+      const ext = extname(file).toLowerCase();
+      res.setHeader('content-type', MIME[ext] || 'application/octet-stream');
       if (file.includes(`${sep}assets${sep}`)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
-      res.end(data);
+      if (COMPRESSIBLE.has(ext)) {
+        res.setHeader('vary', 'accept-encoding');
+        if (data.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+          const m = (await stat(file)).mtimeMs;
+          let c = gzipped.get(file);
+          if (!c || c.m !== m) { c = { m, buf: gzipSync(data, { level: 6 }) }; gzipped.set(file, c); }
+          data = c.buf; res.setHeader('content-encoding', 'gzip');
+        }
+      }
+      res.setHeader('content-length', data.length);
+      res.end(req.method === 'HEAD' ? undefined : data);
     } catch { res.statusCode = 404; res.end('Not found'); }
   }
 

@@ -1,6 +1,7 @@
 import { mulberry32, rnd, pick } from './util.js';
 import { pickLayout, PARS, WIND_MODES } from './course.js';
 import { cleanSpeeds, randomSpeeds } from './speeds.js';
+import { cleanBiome, randomBiome } from './flora.js';
 
 export { WIND_MODES };
 export const WIND_IDS = [...WIND_MODES.map((w) => w.id), 'custom'];
@@ -40,7 +41,8 @@ export function randomHoleConfig(rng, index, par) {
 export function randomCourse(rng, n = 9, name = 'Random Course', fixedPars = true, windMode = 'breezy') {
   const holes = [];
   for (let i = 0; i < n; i++) holes.push(randomHoleConfig(rng, i, fixedPars ? PARS[i % PARS.length] : undefined));
-  return { name, enemyRate: 1, windMode, holes, ...randomSpeeds(rng) };      // (drawn last, so the holes of a seed are the same as before speeds existed)
+  const speeds = randomSpeeds(rng);
+  return { name, enemyRate: 1, windMode, holes, ...speeds, biome: randomBiome(rng) };      // (drawn last, so the holes of a seed are the same as before)
 }
 
 export function cloneCourse(c) { return JSON.parse(JSON.stringify(c)); }
@@ -66,6 +68,7 @@ export function sanitizeCourse(c) {
     name: cleanText(c.name, 40) || 'Custom Course',
     enemyRate: [0.5, 1, 1.6].includes(+c.enemyRate) ? +c.enemyRate : 1,
     windMode: WIND_IDS.includes(c.windMode) ? c.windMode : 'breezy',
+    biome: cleanBiome(c.biome),                                         // which trees it grows
     ...cleanSpeeds(c),                                                   // green and fairway speed (a course without them gets the defaults)
     holes,
   };
