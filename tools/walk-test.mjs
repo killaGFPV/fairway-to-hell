@@ -46,7 +46,7 @@ for (const [idx, seed] of [[0, 1], [2, 3], [3, 4], [4, 5], [7, 6]]) {
     Object.assign(g, {
       nav, ball: { pos: { x: ball.x, z: ball.z } }, aimYaw: 0.3, clubIdx: 0, stateT: 0, state: 'aim',
       suggestAim() { return 0.3; }, autoClub() { return 1; },
-      golfer: { standDist: 1.0, root: { position: { x: from.x, y: 0, z: from.z } }, travelYaw: 0, bashing: false, setClub() {}, setFacing(y) { this.facing = y; }, walk() {} },
+      golfer: { standDist: 1.0, ballX: 0, root: { position: { x: from.x, y: 0, z: from.z } }, travelYaw: 0, bashing: false, setClub() {}, setFacing(y) { this.facing = y; }, walk() {} },
       ui: { setClub() {}, meterShow() {} }, camera: { setMode() {} }, arc: {}, arcDots: {}, landing: {},
       beginAim() { arrivedFlag.v = true; },
     });
@@ -97,7 +97,7 @@ check('turning is smooth: never a sharp snap in a single frame', maxTurn < 1.0, 
   const nav = new NavGrid(T, new Colliders());
   const g = Object.create(methods); const flag = { v: false };
   Object.assign(g, { nav, ball: { pos: { x: 6, z: 60 } }, aimYaw: 0, clubIdx: 0, stateT: 0, suggestAim: () => 0, autoClub: () => 1,
-    golfer: { standDist: 1, root: { position: { x: 0, y: 0, z: 10 } }, travelYaw: 0, bashing: false, setClub() {}, setFacing() {}, walk() {} },
+    golfer: { standDist: 1, ballX: 0, root: { position: { x: 0, y: 0, z: 10 } }, travelYaw: 0, bashing: false, setClub() {}, setFacing() {}, walk() {} },
     ui: { setClub() {}, meterShow() {} }, camera: { setMode() {} }, arc: {}, arcDots: {}, landing: {}, beginAim() { flag.v = true; } });
   g.startWalk();
   for (let k = 0; k < 30; k++) g.updateWalk(1 / 60);

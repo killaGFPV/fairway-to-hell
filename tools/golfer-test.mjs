@@ -26,8 +26,8 @@ check('random looks are valid', JSON.stringify(sanitizeLook(rl)) === JSON.string
 // ---- the asset exported from Blender
 const asset = getAsset('golfer'), meta = asset.meta;
 const clipNames = asset.gltf.animations.map((a) => a.name).sort();
-check('the Blender file carries every clip', JSON.stringify(clipNames) === JSON.stringify(['bash', 'celebrate', 'swing_iron', 'swing_putter', 'swing_wood', 'walk']), clipNames.join());
-check('clip lengths match what the game scrubs (swing 49 frames, walk 24, bash 19, celebrate 12 at 24 fps)', ['swing_wood:49', 'walk:24', 'bash:19', 'celebrate:12'].every((s) => { const [n, f] = s.split(':'); return Math.abs(asset.gltf.animations.find((a) => a.name === n).duration - f / 24) < 1e-3; }));
+check('the Blender file carries every clip', JSON.stringify(clipNames) === JSON.stringify(['bash', 'celebrate', 'strike_iron', 'strike_putter', 'strike_wood', 'swing_iron', 'swing_putter', 'swing_wood', 'walk']), clipNames.join());
+check('clip lengths match what the game scrubs (backswing 24 frames, strike 49, walk 24, bash 19, celebrate 12 at 24 fps)', ['swing_wood:24', 'strike_wood:49', 'strike_putter:49', 'walk:24', 'bash:19', 'celebrate:12'].every((s) => { const [n, f] = s.split(':'); return Math.abs(asset.gltf.animations.find((a) => a.name === n).duration - f / 24) < 1e-3; }));
 const need = ['root', 'hips', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'torso', 'head', 'shoulders', 'arms', 'armL', 'armR', 'forearmL', 'forearmR', 'club', 'clubhead', 'm_torso', 'm_head', 'm_armL', 'm_armR', 'm_foreL', 'm_foreR', 'm_thighL', 'm_shinL', 'm_footL'];
 const g0 = new Golfer(mat, defaultLook());
 check('the rig has all its joints and body parts', need.every((n) => g0.J[n]), need.filter((n) => !g0.J[n]).join());
@@ -111,9 +111,19 @@ const ankleLocal = (golfer, i) => { const p = new THREE.Vector3(); golfer.root.u
   const slope = (x) => 0.35 * x;                              // 35 cm of height per metre sideways (steeper than any real lie)
   gg.setTerrain({ visualHeightAt: slope });
   gg.root.position.set(0, 0, 0); gg.setFacing(0);
-  for (let i = 0; i < 5; i++) gg.update(1 / 60);
-  const worst = [0, 1].map((i) => { const p = new THREE.Vector3(); gg.root.updateWorldMatrix(true, true); gg.legs[i].ankle.getWorldPosition(p); return Math.abs((p.y - 2 * VS) - slope(p.x)); });
-  check('on a slope each foot reaches its own ground (within 3 cm)', Math.max(...worst) < 0.03, worst.map((v) => (v * 100).toFixed(1) + ' cm').join(' / '));
+  const feet = () => [0, 1].map((i) => { const p = new THREE.Vector3(); gg.root.updateWorldMatrix(true, true); gg.legs[i].ankle.getWorldPosition(p); return p; });
+  const out = [];
+  for (const id of ['DR', '7I', 'PT']) {
+    gg.setClub({ id });
+    for (let i = 0; i < 5; i++) gg.update(1 / 60);
+    out.push([id, Math.max(...feet().map((p) => Math.abs((p.y - 2 * VS) - slope(p.x))))]);
+  }
+  check('on a slope each foot reaches its own ground, with every club and its stance (within 3 cm)', out.every(([, v]) => v < 0.03), out.map(([id, v]) => `${id} ${(v * 100).toFixed(1)} cm`).join(' / '));
+  // the feet stay where the swing puts them: on flat ground the game changes nothing in the clip's legs
+  const flat = new Golfer(mat, defaultLook()); flat.setClub({ id: 'DR' }); flat.setSwing(1); flat.update(1 / 60);
+  const bare = new Golfer(mat, defaultLook()); bare.setClub({ id: 'DR' }); bare.setTerrain({ visualHeightAt: () => 0 }); bare.setSwing(1); bare.update(1 / 60);
+  const dq = Math.max(...['thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'].map((n) => flat.J[n].quaternion.angleTo(bare.J[n].quaternion)));
+  check('on flat ground the legs are exactly the ones made in Blender', dq < 1e-3, `${dq.toExponential(1)} rad`);
 }
 
 // ---- the club head sits on the ground at the ball at address, for every club
@@ -126,9 +136,9 @@ const ankleLocal = (golfer, i) => { const p = new THREE.Vector3(); golfer.root.u
     const part = gg.clubParts[gg.kind];
     const sole = new THREE.Box3().setFromObject(part.head, true).min.y;
     const p = gg.clubHeadWorld(new THREE.Vector3());
-    out.push([c.id, sole, p.z - gg.standDist]);
+    out.push([c.id, sole, p.z - gg.standDist, gg.J.clubhead.getWorldPosition(new THREE.Vector3()).x - gg.ballX]);
   }
-  check('every club: the sole of the head rests on the ground (±4 cm) and the head is at the ball (±10 cm)', out.every(([id, y, z]) => Math.abs(y) < 0.04 && Math.abs(z) < 0.1), out.map(([id, y, z]) => `${id} sole ${(y * 100).toFixed(1)}cm off ${(z * 100).toFixed(0)}cm`).join('  '));
+  check('every club: the sole of the head rests on the ground (±4 cm) and the head is at the ball (±10 cm ahead, ±2 cm along the line)', out.every(([id, y, z, x]) => Math.abs(y) < 0.04 && Math.abs(z) < 0.1 && Math.abs(x) < 0.02), out.map(([id, y, z, x]) => `${id} sole ${(y * 100).toFixed(1)}cm off ${(z * 100).toFixed(0)}/${(x * 100).toFixed(0)}cm`).join('  '));
 }
 
 // ---- the swing clip really is scrubbed by the swing meter
@@ -219,6 +229,22 @@ const ankleLocal = (golfer, i) => { const p = new THREE.Vector3(); golfer.root.u
   const np = at(gg.bagStand);
   check('...and it is set down beside him where he stops', np.distanceTo(base) > 2 && Math.hypot(np.x - gg.root.position.x, np.z - gg.root.position.z) < 1.6);
 }
+// ---- what the game adds on top of a clip does not pile up while the clip stands still
+{
+  const gg = new Golfer(mat, defaultLook()); gg.setTerrain({ visualHeightAt: (x) => 0.2 * x });
+  for (let i = 0; i < 10; i++) gg.update(1 / 60);
+  gg.root.updateWorldMatrix(true, true);
+  const at = () => { gg.root.updateWorldMatrix(true, true); return [gg.J.clubhead.getWorldPosition(new THREE.Vector3()), gg.J.footL.getWorldPosition(new THREE.Vector3()), gg.J.head.getWorldPosition(new THREE.Vector3())]; };
+  const p0 = at();
+  let far = 0;
+  for (let i = 0; i < 600; i++) {
+    if (i === 100) gg.flinch();
+    gg.update(1 / 60); const p = at();
+    far = Math.max(far, p[1].distanceTo(p0[1]), i < 100 || i > 125 ? p[0].distanceTo(p0[0]) : 0);      // (the hit doubles him over for a third of a second)
+  }
+  const p1 = at();
+  check('standing at address for ten seconds (on a slope, taking a hit): the club only waggles, the feet stay put and he straightens up again', far < 0.06 && p1[1].distanceTo(p0[1]) < 1e-3 && p1[2].distanceTo(p0[2]) < 1e-3, `furthest ${(far * 100).toFixed(1)} cm`);
+}
 // ---- animation sanity: every mode keeps every bone finite
 {
   const gg = new Golfer(mat, defaultLook()); gg.setTerrain({ visualHeightAt: () => 0 });
@@ -277,8 +303,11 @@ const ankleLocal = (golfer, i) => { const p = new THREE.Vector3(); golfer.root.u
     return worst;
   };  const sample = (b, th) => { gg.setSwing(b, th); for (let i = 0; i < 40; i++) gg.update(1 / 60); return { l: elbow('L'), r: elbow('R'), gap: handGap() }; };
   const addr = sample(0, 0), half = sample(0.5, 0), top = sample(1, 0), fin = sample(0, 1);
-  check('at address the elbows have a soft bend (not locked straight)', addr.l > 0.3 && addr.r > 0.3 && addr.l < 1.2, `L ${addr.l.toFixed(2)} R ${addr.r.toFixed(2)} rad`);
-  check('the elbows fold as the club goes up and at the finish', top.l > addr.l + 0.25 && top.r > addr.r + 0.25 && fin.l > addr.l + 0.2, `address ${addr.l.toFixed(2)}, top ${top.l.toFixed(2)}, finish ${fin.l.toFixed(2)} rad`);
+  check('at address the elbows have a soft bend (not locked straight)', addr.l > 0.2 && addr.r > 0.2 && addr.l < 1.2, `L ${addr.l.toFixed(2)} R ${addr.r.toFixed(2)} rad`);
+  check('at the top the lead arm is long and the trail elbow folds; both fold at the finish', top.l < 0.6 && top.r > addr.r + 0.8 && fin.l > 1.0 && fin.r > 0.3, `lead/trail: address ${addr.l.toFixed(2)}/${addr.r.toFixed(2)}, top ${top.l.toFixed(2)}/${top.r.toFixed(2)}, finish ${fin.l.toFixed(2)}/${fin.r.toFixed(2)} rad`);
+  const dn = []; gg.setSwing(1); for (let i = 0; i < 40; i++) gg.update(1 / 60);
+  for (let b = 0.95; b >= -0.01; b -= 0.05) { gg.setSwing(Math.max(0, b), 0, true); gg.update(1 / 60); dn.push(handGap()); }
+  check('...and through the downswing, where the two clips are mixed', Math.max(...dn) < 0.06, `worst ${(Math.max(...dn) * 100).toFixed(1)} cm`);
   check('both hands stay on the grip through the whole swing (within 4 cm of the shaft)', [addr, half, top, fin].every((s) => s.gap < 0.06), [addr, half, top, fin].map((s) => (s.gap * 100).toFixed(1) + ' cm').join(' / '));
   gg.walk(14); const bend = [];
   for (let i = 0; i < 60; i++) { gg.walk(14); gg.update(1 / 60); if (i > 25) bend.push(elbow('L')); }
@@ -286,6 +315,71 @@ const ankleLocal = (golfer, i) => { const p = new THREE.Vector3(); golfer.root.u
   gg.idle(); gg.bash(); let maxB = 0, minB = 9;
   for (let i = 0; i < 20; i++) { gg.update(1 / 60); maxB = Math.max(maxB, elbow('R')); minB = Math.min(minB, elbow('R')); }
   check('a bash swings the club with bent elbows and both hands on it', maxB > 0.6 && handGap() < 0.08, `elbow up to ${maxB.toFixed(2)} rad`);
+}
+// ---- the swing follows the textbook (golfproguides.com, "The anatomy of a golf swing")
+{
+  const V = () => new THREE.Vector3();
+  const mk = (id) => { const gg = new Golfer(mat, defaultLook()); gg.setClub({ id }); gg.setTerrain({ visualHeightAt: () => 0 }); gg.update(1 / 60); return gg; };
+  const yawOf = (o) => { const x = V().set(1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion())); return Math.atan2(-x.z, x.x); };      // turn about the vertical, + toward the target
+  const read = (gg) => {
+    gg.root.updateWorldMatrix(true, true);
+    const f = (s) => gg.J['forearm' + s].localToWorld(V().set(0, -0.405, 0.012));
+    const toe = V().set(0, 0, 1).applyQuaternion(gg.J.footR.getWorldQuaternion(new THREE.Quaternion()));
+    return { head: gg.J.head.getWorldPosition(V()), hips: gg.J.hips.getWorldPosition(V()), hipTurn: yawOf(gg.J.hips), shTurn: yawOf(gg.J.torso), hands: f('L').add(f('R')).multiplyScalar(0.5),
+      club: gg.J.clubhead.getWorldPosition(V()), grip: gg.J.club.getWorldPosition(V()), feet: ['L', 'R'].map((s) => gg.J['foot' + s].getWorldPosition(V())), heel: Math.asin(clamp1(-toe.y)),
+      shoulders: gg.J.shoulders.getWorldPosition(V()), chest: V().set(0, 0, 1).applyQuaternion(gg.J.torso.getWorldQuaternion(new THREE.Quaternion())),
+      elbowL: 2 * Math.acos(Math.min(1, Math.abs(gg.J.forearmL.quaternion.w))) };
+  };
+  const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+  const settle = (gg, b, th = 0, down = false, n = 40) => { gg.setSwing(b, th, down); for (let i = 0; i < n; i++) gg.update(1 / 60); return read(gg); };
+  const cm = (v) => (v * 100).toFixed(1) + ' cm';
+  const A = {}, T = {}, M = {}, I = {}, F = {};
+  for (const id of ['DR', '7I', 'PT']) {
+    const gg = mk(id);
+    settle(gg, 0); gg.t = -1 / 60; A[id] = settle(gg, 0, 0, false, 1);      // address, at the middle of the little waggle he stands with
+    T[id] = settle(gg, 1); settle(gg, 0.99, 0, true); M[id] = settle(gg, 0.6, 0, true); I[id] = settle(gg, 0, 0, true); F[id] = settle(gg, 0, 1, true);
+  }
+  const width = (id) => A[id].feet[0].x - A[id].feet[1].x;
+  check('setup: feet about shoulder width apart, widest with the driver, narrowest with the putter', width('DR') > width('7I') && width('7I') > width('PT') && width('7I') > 0.3 && width('DR') < 0.55, ['DR', '7I', 'PT'].map((id) => `${id} ${cm(width(id))}`).join(', '));
+  const ballAt = (id) => mk(id).ballX;
+  check('setup: the ball is in the middle of the stance for an iron and forward (toward the lead heel) for the driver', Math.abs(ballAt('7I')) < 0.05 && ballAt('DR') > 0.09 && ballAt('DR') < width('DR') / 2, `iron ${cm(ballAt('7I'))}, driver ${cm(ballAt('DR'))} of ${cm(width('DR') / 2)}`);
+  for (const id of ['DR', '7I']) {
+    const a = A[id], t = T[id], m = M[id], i = I[id], f = F[id];
+    check(`${id} backswing: a full shoulder turn against a quieter hip turn, the lead arm long, the hands at shoulder height or above`, t.shTurn < -1.3 && t.hipTurn < -0.5 && t.hipTurn > t.shTurn * 0.6 && t.elbowL < 0.6 && t.hands.y > t.shoulders.y - 0.05,
+      `shoulders ${(-t.shTurn * 57.3).toFixed(0)} deg, hips ${(-t.hipTurn * 57.3).toFixed(0)} deg, lead elbow ${t.elbowL.toFixed(2)} rad, hands ${cm(t.hands.y - t.shoulders.y)} above the shoulders`);
+    check(`${id} backswing: the weight moves to the back foot but stays inside it, and the head stays where it was`, t.hips.x < a.hips.x - 0.02 && t.hips.x > a.feet[1].x && t.head.distanceTo(a.head) < 0.04, `hips ${cm(t.hips.x - a.hips.x)}, head moved ${cm(t.head.distanceTo(a.head))}`);
+    const hipsDone = (m.hipTurn - t.hipTurn) / (i.hipTurn - t.hipTurn), shDone = (m.shTurn - t.shTurn) / (i.shTurn - t.shTurn);
+    check(`${id} transition: the hips go first (further into their turn than the shoulders) and the weight is already moving forward`, hipsDone > shDone + 0.08 && m.hips.x > t.hips.x + 0.02, `hips ${(hipsDone * 100).toFixed(0)}% / shoulders ${(shDone * 100).toFixed(0)}% of the way, hips ${cm(m.hips.x - t.hips.x)} toward the target`);
+    check(`${id} impact: the club head is back at the ball, the head has not moved`, i.club.distanceTo(a.club) < 0.03 && i.head.distanceTo(a.head) < 0.04, `club head ${cm(i.club.distanceTo(a.club))} from address, head ${cm(i.head.distanceTo(a.head))}`);
+    check(`${id} impact: weight on the lead foot, hips open, the back heel coming up`, i.hips.x > a.hips.x + 0.04 && i.hipTurn > 0.5 && i.hipTurn > i.shTurn + 0.2 && i.heel > 0.3, `hips ${cm(i.hips.x - a.hips.x)} toward the target and ${(i.hipTurn * 57.3).toFixed(0)} deg open (shoulders ${(i.shTurn * 57.3).toFixed(0)}), heel ${(i.heel * 57.3).toFixed(0)} deg up`);
+    check(`${id} impact: the hands are further ahead of the club head than at address` + (id === '7I' ? ', the shaft leaning toward the target' : ''), (i.hands.x - i.club.x) > (a.hands.x - a.club.x) + 0.04 && (id !== '7I' || i.grip.x > i.club.x + 0.05),
+      `hands ${cm(i.hands.x - i.club.x)} ahead (address ${cm(a.hands.x - a.club.x)})`);
+    check(`${id} finish: facing the target, standing on the lead leg, the back foot up on its toe, the club over the shoulder`, f.chest.x > 0.85 && Math.abs(f.hips.x - f.feet[0].x) < 0.1 && f.heel > 0.9 && f.club.y > f.shoulders.y && f.hands.y > f.shoulders.y,
+      `chest ${(Math.asin(clamp1(f.chest.x)) * 57.3).toFixed(0)} deg round, hips ${cm(f.hips.x - f.feet[0].x)} from the lead foot, heel ${(f.heel * 57.3).toFixed(0)} deg, club head ${cm(f.club.y - f.shoulders.y)} above the shoulders`);
+  }
+  {
+    // the putt stays a pendulum: quiet body, quiet head
+    const a = A.PT, t = T.PT, i = I.PT;
+    check('putter: a pendulum from the shoulders, the head and the hips still, back to the ball at impact', t.head.distanceTo(a.head) < 0.01 && Math.abs(t.hipTurn) < 0.02 && i.club.distanceTo(a.club) < 0.01 && t.club.x < a.club.x - 0.3, `back ${cm(a.club.x - t.club.x)}, head ${cm(t.head.distanceTo(a.head))}, hips ${t.hipTurn.toFixed(3)} rad, at impact ${cm(i.club.distanceTo(a.club))} from address`);
+  }
+  {
+    // any power: the downswing starts from where the backswing stopped and always arrives at the ball
+    const out = [];
+    for (const pw of [0.2, 0.45, 0.7, 1]) {
+      const gg = mk('7I'); const top = settle(gg, pw);
+      gg.setSwing(pw - 0.01, 0, true); gg.update(1 / 60); const first = read(gg);
+      let jump = 0, last = first;
+      for (let b = pw - 0.02; b > -0.005; b -= 0.01) { gg.setSwing(Math.max(0, b), 0, true); gg.update(1 / 60); const r = read(gg); jump = Math.max(jump, r.club.distanceTo(last.club)); last = r; }
+      gg.setSwing(0, 0.001, true); gg.update(1 / 60); const th = read(gg);
+      out.push([pw, first.hands.distanceTo(top.hands), last.club.distanceTo(A['7I'].club), jump, th.club.distanceTo(last.club)]);
+    }
+    check('from any power the downswing picks up where the backswing stopped, runs smoothly and ends at the ball', out.every(([pw, start, end, jump, th]) => start < 0.06 && end < 0.04 && jump < 0.35 && th < 0.06),
+      out.map(([pw, start, end, jump, th]) => `${pw * 100}%: start ${cm(start)}, at the ball ${cm(end)}, biggest step ${cm(jump)}`).join('; '));
+    const gg = mk('7I'); settle(gg, 0.6); const up = read(gg); settle(gg, 1); settle(gg, 0.99, 0, true); const dn = settle(gg, 0.6, 0, true);
+    check('the way down is not the way up played backwards (the hips are ahead and the weight is forward)', dn.hipTurn > up.hipTurn + 0.15 && dn.hips.x > up.hips.x + 0.02, `hips ${((dn.hipTurn - up.hipTurn) * 57.3).toFixed(0)} deg further round, ${cm(dn.hips.x - up.hips.x)} further forward`);
+    gg.setSwing(0.6); for (let i = 0; i < 60; i++) gg.update(1 / 60);
+    check('a swing called off on the way down eases back into the backswing', read(gg).hands.distanceTo(up.hands) < 0.01);
+  }
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall golfer checks passed');
 process.exit(fails ? 1 : 0);

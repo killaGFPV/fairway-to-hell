@@ -486,8 +486,8 @@ class Game {
     const g = this.golfer, u = this.time % 4.2, ease = (t) => t * t * (3 - 2 * t);
     if (u < 1.3) g.idle();
     else if (u < 2.4) g.setSwing(ease((u - 1.3) / 1.1));
-    else if (u < 2.75) g.setSwing(1 - ease((u - 2.4) / 0.35));
-    else if (u < 3.9) g.setSwing(0, ease((u - 2.75) / 0.6));
+    else if (u < 2.75) g.setSwing(1 - ease((u - 2.4) / 0.35), 0, true);
+    else if (u < 3.9) g.setSwing(0, ease((u - 2.75) / 0.6), true);
     else g.idle();
   }
 
@@ -786,7 +786,7 @@ class Game {
   sendPose() {
     const g = this.golfer, gp = g.root.position, b = this.ball, q = (v) => Math.round(v * 100) / 100;
     this.net.send({
-      t: 'pose', h: this.holeIndex, x: q(gp.x), z: q(gp.z), yw: q(g.root.rotation.y), m: g.mode, b: q(g.back), th: q(g.through), ws: q(g.walkSpeed),
+      t: 'pose', h: this.holeIndex, x: q(gp.x), z: q(gp.z), yw: q(g.root.rotation.y), m: g.mode, b: q(g.back), th: q(g.through), d: g.down ? 1 : 0, ws: q(g.walkSpeed),
       cl: CLUBS[this.clubIdx].id, bx: q(b.pos.x), by: q(b.pos.y), bz: q(b.pos.z), bs: b.state === 'rest' ? 0 : 1,
       bh: this.ballMesh.visible ? 1 : 0, cel: g.celebrate ? 1 : 0, dead: g.dead ? 1 : 0,
     });
@@ -1103,7 +1103,7 @@ class Game {
     } else if (sw.phase === 'down') {
       // normal speed far from the line, easing down inside the shaping window so there is time to place the marker
       sw.value -= dt * (putt ? sw.downSpeed : markerSpeed(sw.value, sw.downSpeed));
-      this.golfer.setSwing(clamp(sw.value, 0, 1));
+      this.golfer.setSwing(clamp(sw.value, 0, 1), 0, true);
       this.ui.meterShow(true, putt ? 'Putting…' : sw.clicked ? 'Strike!' : `${this.touch?.on ? 'Tap' : 'Click'} to shape the shot — early hooks, late slices`);
       const err = sw.clicked ? sw.error : markerError(sw.value, sw.power);          // live: what a click RIGHT NOW would do
       this.ui.meterSet(sw.value, sw.power, ZONE, true, this.meterExtra(sw.power, err, !putt));
@@ -1113,7 +1113,7 @@ class Game {
     } else if (sw.phase === 'follow') {
       this.followT += dt;
       const u = clamp(this.followT / 0.7, 0, 1);
-      if (!this.golfer.bashing) this.golfer.setSwing(0, 1 - (1 - u) * (1 - u));
+      if (!this.golfer.bashing) this.golfer.setSwing(0, 1 - (1 - u) * (1 - u), true);
       if (this.followT > 1.4) { sw.phase = 'idle'; }
     }
   }
@@ -1174,8 +1174,8 @@ class Game {
   // ---- stance / aim helpers --------------------------------------------------------------------
   updateGolferStance() {
     const yaw = this.aimYaw, c = Math.cos(yaw), s = Math.sin(yaw);
-    const Rx = -c, Rz = s, d = this.golfer.standDist;
-    const gx = this.ball.pos.x - Rx * d, gz = this.ball.pos.z - Rz * d;
+    const Rx = -c, Rz = s, d = this.golfer.standDist, bx = this.golfer.ballX;       // the ball is forward in his stance with the longer clubs
+    const gx = this.ball.pos.x - Rx * d - s * bx, gz = this.ball.pos.z - Rz * d - c * bx;
     this.golfer.root.position.x = gx; this.golfer.root.position.z = gz;
     this.golfer.setFacing(Math.atan2(Rx, Rz));
     this.golfer.snapY();
@@ -1296,8 +1296,8 @@ class Game {
   }
 
   standTarget(out) {
-    const c = Math.cos(this.aimYaw), s = Math.sin(this.aimYaw), d = this.golfer.standDist;
-    return out.set(this.ball.pos.x + c * d, 0, this.ball.pos.z - s * d);
+    const c = Math.cos(this.aimYaw), s = Math.sin(this.aimYaw), d = this.golfer.standDist, bx = this.golfer.ballX;
+    return out.set(this.ball.pos.x + c * d - s * bx, 0, this.ball.pos.z - s * d - c * bx);
   }
 
   // ---- shot resolution -------------------------------------------------------------------------

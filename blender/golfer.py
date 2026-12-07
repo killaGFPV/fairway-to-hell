@@ -36,7 +36,16 @@ BASH_TIME, BASH_IMPACT = 0.78, 0.36
 UPPER, FORE, HZ = 0.29, 0.405, 0.012    # upper arm (shoulder to elbow); elbow to the middle of the fist; the fist sits HZ in front of the forearm axis
 GL, GR = 0.05, 0.12                     # where the lead / trail fist hold the grip, metres down from the butt of the club
 SOCK = 0.178                            # shoulder sockets: +-SOCK across, at the shoulders joint height
-KINDS = {'wood': dict(L=17, posture=0.5), 'iron': dict(L=15, posture=0.58), 'putter': dict(L=14, posture=0.92)}
+# per club kind: L shaft length (voxels), posture the forward bend from the hips; the address: stance half the distance between the feet,
+# flare how far the lead / trail toes turn out, fz the feet ahead of the hips, ball / hands how far toward the target the ball / the hands
+# are from the middle of the stance, roll the spine's tilt away from the target, drop the knee flex, hub hands to shoulders; the swing: top the arms' turn, wrist
+# set, shoulder turn and hip turn at the top, shift the hips' move toward the target at impact, ahead how much further the hands lead the
+# club head at impact than at address
+KINDS = {'wood': dict(L=17, posture=0.5, stance=0.23, flare=(0.38, 0.2), fz=0.07, ball=0.13, hands=0.03, roll=0.13, drop=0.065, hub=0.66,
+                      top=(-2.4, -2.1, -1.57, -0.78), shift=0.07, ahead=0.06),
+         'iron': dict(L=15, posture=0.58, stance=0.19, flare=(0.36, 0.2), fz=0.07, ball=0.02, hands=0.05, roll=0.08, drop=0.06, hub=0.66,
+                      top=(-2.25, -1.95, -1.5, -0.72), shift=0.07, ahead=0.09),
+         'putter': dict(L=14, posture=0.92, stance=0.14, flare=(0.12, 0.12), fz=0.02, ball=0.0, hands=0.0, roll=0.06, drop=0.05, hub=0.64)}
 LOD_RES = {0: 0.0145, 1: 0.024, 2: 0.04}          # golfer voxel size per level of detail (metres)
 CLUB_RES = {0: 0.0065, 1: 0.0075, 2: 0.009}
 
@@ -600,11 +609,13 @@ def stabilise_head(pose, q_world):
     pose['head'] = {'quat': wquat('torso', pose).inverted() @ q_world}
 
 
-def sockets(pose):
-    """Shoulder sockets (on the chest) in `arms` space."""
+def sockets(pose, girdle=0.0):
+    """Shoulder sockets (on the chest) in `arms` space. `girdle` tilts the pair: the lead shoulder up, the trail shoulder down (the trail
+    hand is lower on the grip)."""
     T = world('torso', pose)
     A = world('arms', pose).inverted()
-    return {s: A @ (T @ Vector((sg * SOCK, SHOULDER_LOCAL, -0.004))) for s, sg in (('L', 1), ('R', -1))}
+    c, sn = math.cos(girdle), math.sin(girdle)
+    return {s: A @ (T @ Vector((sg * SOCK * c, SHOULDER_LOCAL + sg * SOCK * sn, -0.004))) for s, sg in (('L', 1), ('R', -1))}
 
 
 def place_socket(pose, side, p):
@@ -641,26 +652,36 @@ def arm_ik(side, sock, target, shaft, pole):
     return qU, qU.inverted() @ qF
 
 
-def hold_club(pose, plane, psi, hinge, hub, kind, poles=((0.45, -1.0, -0.35), (-0.45, -1.0, -0.35)), hands='LR', grip_at=None):
+def hold_club(pose, plane, psi, hinge, hub, kind, poles=((0.45, -1.0, -0.35), (-0.45, -1.0, -0.35)), hands='LR', grip_at=None, lead=0.0, girdle=0.0):
     """Arms on the club. `plane` (world quaternion) is the swing plane frame, the arms turn `psi` in it, the club hinges `hinge` at the
-    wrists, the fists are `hub` metres from the middle of the shoulders. Solves the elbows (poles given in world space)."""
+    wrists, the fists are `hub` metres from the middle of the shoulders (lead > 0 moves that toward the distance that leaves the lead
+    arm all but straight). Solves the elbows (poles given in world space)."""
     k = KINDS[kind]
     pose['shoulders'] = {'quat': wquat('torso', pose).inverted() @ plane}
     pose['arms'] = {'rot': (0, 0, psi)}
     rest = JT['club'][1]
     d = Vector((math.sin(hinge), -math.cos(hinge), 0))
     gm = (GL + GR) / 2
-    for _ in range(30):
-        H = Vector((0, -hub, 0.0195))
-        cp = H - d * gm
-        pose['club'] = {'rot': (0, 0, hinge), 'pos': tuple(cp[i] / VS - rest[i] for i in range(3))}
-        socks = sockets(pose)
-        tg = {'L': cp + d * GL, 'R': cp + d * GR}
-        if grip_at:
-            tg = {s: cp + d * grip_at for s in 'LR'}
+    socks = sockets(pose, girdle)
+
+    def fists(hub):
+        cp = Vector((0, -hub, 0.0195)) - d * gm
+        return cp, ({s: cp + d * grip_at for s in 'LR'} if grip_at else {'L': cp + d * GL, 'R': cp + d * GR})
+    if lead > 0:
+        lo, hi = 0.25, 0.8
+        for _ in range(24):
+            m = (lo + hi) / 2
+            if (fists(m)[1]['L'] - socks['L']).length < 0.985 * (UPPER + FORE):
+                lo = m
+            else:
+                hi = m
+        hub = lerp(hub, lo, lead)
+    for _ in range(40):
+        cp, tg = fists(hub)
         if all((tg[s] - socks[s]).length < UPPER + FORE - 0.004 for s in hands):
             break
         hub -= 0.008
+    pose['club'] = {'rot': (0, 0, hinge), 'pos': tuple(cp[i] / VS - rest[i] for i in range(3))}
     A = wquat('arms', pose).inverted()
     for i, s in enumerate('LR'):
         place_socket(pose, s, socks[s])
@@ -705,32 +726,108 @@ def finish(pose):
 
 
 # ------------------------------------------------------------------------------------------------ the swing
-_GEOM = {}
-HANDS_X = 0.03          # at address the hands sit this far toward the target from the ball (a little forward shaft lean)
+# After golfproguides.com "The anatomy of a golf swing": a shoulder-width stance (wider with the driver) with the toes turned out and
+# the ball forward for the longer clubs; a smooth one-piece takeaway into a full shoulder turn, the weight on the inside of the back
+# foot and the lead arm long; a downswing the hips start, the wrists holding their angle; an impact with the weight on the lead
+# foot, the hips open, a little right-side bend and the hands ahead of the club head; arms out to the target, then a balanced finish
+# on the lead leg, facing the target, up on the back toe.
+_GEOM, _IMPACT = {}, {}
+TOE = Vector((0.0, -FOOT_H, 0.16))      # the ball of the foot, in foot space: what a lifted heel pivots on
+HEAD_UP = 11 * VS                       # hips to the neck: how far a side bend moves the head
+PARAMS = ('psi', 'hinge', 'sh', 'pel', 'lean', 'roll', 'drop', 'hub', 'lead', 'hy', 'hp', 'ptilt', 'pyaw', 'sway', 'hz', 'heel', 'tyaw', 'slide')
 
 
 def hands_mid(pose):
     return (world('forearmL', pose) @ Vector((0, -FORE, HZ)) + world('forearmR', pose) @ Vector((0, -FORE, HZ))) / 2
 
 
+def leg3(pose, side, ankle, q_foot, pole):
+    """Two-bone leg in 3-D (the hips must already be posed): the ankle at `ankle`, the shoe turned `q_foot`, the knee toward `pole`
+    (all in root space). The thigh's and the shin's x axis is the knee hinge, as in the 2-D solver."""
+    q_hips = wquat('hips', pose)
+    H = world(f'thigh{side}', {'hips': pose['hips']}).translation
+    d = ankle - H
+    D = clamp(d.length, 0.12, THIGH + SHIN - 1e-4)
+    u = d.normalized()
+    ca = clamp((THIGH * THIGH + D * D - SHIN * SHIN) / (2 * THIGH * D), -1, 1)
+    n = pole - u * pole.dot(u)
+    n = n.normalized() if n.length > 1e-6 else Vector((0, 0, 1))
+    kdir = u * ca + n * math.sqrt(1 - ca * ca)
+    K, A = H + kdir * THIGH, H + u * D
+    yt = -kdir
+    xt = yt.cross(n).normalized()
+    qT = Matrix((xt, yt, xt.cross(yt))).transposed().to_quaternion()
+    ys = (K - A).normalized()
+    qS = Matrix((xt, ys, xt.cross(ys))).transposed().to_quaternion()
+    pose[f'thigh{side}'] = {'quat': q_hips.inverted() @ qT}
+    pose[f'shin{side}'] = {'quat': qT.inverted() @ qS}
+    pose[f'foot{side}'] = {'quat': qS.inverted() @ q_foot}
+
+
+def address_params(kind, geo):
+    k = KINDS[kind]
+    return dict(psi=0.0, hinge=0.0, sh=0.0, pel=0.0, lean=k['posture'], roll=k['roll'], drop=k['drop'], hub=k['hub'], lead=0.0, hy=0.0,
+                hp=1.0 if kind == 'putter' else 0.85, ptilt=geo['tilt'], pyaw=0.0, sway=0.0, hz=0.0, heel=0.0, tyaw=0.0, slide=0.0)
+
+
+def pose_from(kind, P, geo):
+    """The pose for one set of swing parameters:
+    psi / hinge   the arms' turn in the swing plane and the wrists' set (on top of the address values)
+    sh / pel      shoulder and hip turn about the spine (+ toward the target)
+    lean / roll   the spine: bent forward from the hips, and tilted away from the target (right-side bend)
+    drop/sway/hz  the hips: lowered (knee flex), moved toward the target (weight shift), moved toward the ball
+    hub / lead    how far the fists are from the shoulders; lead 1 = whatever keeps the lead arm long
+    heel/tyaw/slide  the back foot: heel lifted (it pivots on the toe), turned toward the target, toe dragged toward the target
+    hy / hp       the head (world yaw and pitch);  ptilt / pyaw  the swing plane"""
+    k = KINDS[kind]
+    putt = kind == 'putter'
+    pose = {}
+    q_hips = E(0, P['pel'], 0)
+    pose['hips'] = {'rot': (0, P['pel'], 0), 'pos': (P['sway'] / VS, -P['drop'] / VS, P['hz'] / VS)}
+    # the spine keeps its angle while the body turns about it, so the head stays where it is
+    pose['pelvis'] = {'quat': q_hips.inverted() @ (E(0, 0, P['roll'] * 0.5) @ E(P['lean'] * 0.85, 0, 0) @ q_hips)}
+    pose['torso'] = {'quat': q_hips.inverted() @ (E(0, 0, P['roll']) @ E(P['lean'], 0, 0) @ E(0, P['sh'], 0))}
+    stabilise_head(pose, E(0, P['hy'], 0) @ E(P['hp'], 0, 0) @ E(0, 0, 0 if putt else -0.05))
+    for side, sgn, flare in (('L', 1, k['flare'][0]), ('R', -1, k['flare'][1])):
+        yaw = sgn * flare
+        ankle = Vector((sgn * k['stance'], FOOT_H, k['fz']))
+        q = E(0, yaw, 0)
+        if side == 'R':
+            toe = ankle + q @ TOE
+            yaw += P['tyaw']
+            q = E(0, yaw, 0) @ E(P['heel'], 0, 0)
+            ankle = toe - q @ TOE + Vector((P['slide'], 0, 0))
+        leg3(pose, side, ankle, q, E(0, 0.6 * yaw + 0.4 * P['pel'], 0) @ Vector((0, 0, 1)))
+    plane = E(0, P['pyaw'], 0) @ E(-P['ptilt'], 0, 0)
+    hold_club(pose, plane, P['psi'] + geo['psi0'], P['hinge'] + geo['hinge0'], P['hub'], kind, lead=P['lead'],
+              girdle=geo['girdle'] * clamp(1 - abs(P['psi']) / 0.8))          # the shoulders level out as the arms swing away
+    pose['clubhead'] = {'rot': (geo['tilt'], 0, 0), 'pos': (0, -(k['L'] - 15), 0)}
+    pose['bag'] = {'rot': (0, 0, 0)}
+    return finish(pose)
+
+
 def club_geometry(kind):
     """Solve the address: the shaft's lean (tilt) so the sole of the club rests on the ground, and the arms' turn / wrist set at
-    address (psi0, hinge0) so the club head is in line with the ball and the hands are just ahead of it. Then measure the ball."""
+    address (psi0, hinge0) so the hands are where they belong (k['hands']) and the club head is at the ball (k['ball'] toward the target
+    from the middle of the stance), and the tilt of the shoulders that leaves the lead arm a touch straighter than the trail arm. Then
+    measure where the ball is."""
     if kind in _GEOM:
         return _GEOM[kind]
     k = KINDS[kind]
     drop = head_drop(kind)
-    geo = dict(tilt=0.8, psi0=0.0, hinge0=0.0)
+    geo = dict(tilt=0.8, psi0=0.0, hinge0=0.0, girdle=0.0)
     lo, hi = 0.25, 1.35
     for _ in range(36):
         geo['tilt'] = (lo + hi) / 2
         for _ in range(5):
             pose = swing_pose(kind, 0.0, 0.0, geo=geo)
+            geo['psi0'] += (k['hands'] - hands_mid(pose).x) / k['hub']
+            pose = swing_pose(kind, 0.0, 0.0, geo=geo)
             bl, br = (2 * math.acos(min(1, abs(Quaternion(pose[f'forearm{s}']['quat']).w))) for s in 'LR')
-            geo['psi0'] -= 0.25 * (bl - br + 0.08)            # lead arm a touch straighter than the trail arm
+            geo['girdle'] = clamp(geo['girdle'] + 0.2 * (bl - br + 0.08), -0.1, 0.25)       # lead arm a touch straighter than the trail arm
             pose = swing_pose(kind, 0.0, 0.0, geo=geo)
             cx = world('clubhead', pose).translation.x
-            geo['hinge0'] -= cx / (k['L'] * VS)
+            geo['hinge0'] -= (cx - k['ball']) / (k['L'] * VS)
         y = world('clubhead', pose).translation.y
         if y > drop * VS:
             hi = geo['tilt']                    # head too high: a more upright shaft reaches lower
@@ -738,53 +835,124 @@ def club_geometry(kind):
             lo = geo['tilt']
     pose = swing_pose(kind, 0.0, 0.0, geo=geo)
     ch = world('clubhead', pose).translation
-    _GEOM[kind] = dict(geo, standDist=ch.z + 0.05, L=k['L'], drop=drop, posture=k['posture'], headX=ch.x, headY=ch.y - drop * VS)
+    _GEOM[kind] = dict(geo, standDist=ch.z + 0.05, ballX=ch.x, L=k['L'], drop=drop, posture=k['posture'], stance=k['stance'], head=tuple(ch),
+                       headY=ch.y - drop * VS, handsX=hands_mid(pose).x - ch.x)
     return _GEOM[kind]
 
 
-def swing_pose(kind, b, th, geo=None):
-    """b: backswing 0..1 (frames 0-24; played forward on the way up, backwards on the way down), th: follow-through 0..1 (25-49)."""
-    geo = geo or club_geometry(kind)
-    tilt = geo['tilt']
-    putt = kind == 'putter'
-    post = KINDS[kind]['posture']
-    pose = {}
-    if putt:
+def impact_params(kind):
+    """Solve the impact: the body where the article puts it (weight on the lead foot, hips open, right-side bend, back heel coming up) and
+    the arms (psi, hinge, hub, plane tilt) such that the club head is back at the ball with the hands `ahead` of it."""
+    if kind in _IMPACT:
+        return _IMPACT[kind]
+    geo, k = club_geometry(kind), KINDS[kind]
+    A = address_params(kind, geo)
+    lean = A['lean'] - 0.03
+    I = dict(A, sh=0.3, pel=0.72, lean=lean, roll=A['roll'] + k['shift'] / (HEAD_UP * math.cos(lean)) + 0.02, drop=A['drop'] - 0.012, sway=k['shift'],
+             hz=0.02, heel=0.5, tyaw=0.3, hy=-0.06)
+    keys = ('psi', 'hinge', 'hub', 'ptilt')
+    x = np.array([0.1, -0.15, A['hub'], geo['tilt']])
+    want = np.array(geo['head'] + (geo['handsX'] + k['ahead'],))
+
+    def res(x):
+        pose = pose_from(kind, dict(I, **dict(zip(keys, (float(v) for v in x)))), geo)
+        ch = world('clubhead', pose).translation
+        return np.array([ch.x, ch.y, ch.z, hands_mid(pose).x - ch.x]) - want
+    for _ in range(20):
+        r = res(x)
+        if np.abs(r).max() < 1e-5:
+            break
+        Jm = np.stack([(res(x + 1e-4 * np.eye(4)[i]) - r) / 1e-4 for i in range(4)], 1)
+        x = x + np.clip(np.linalg.solve(Jm, -r), -0.2, 0.2)
+    I.update(zip(keys, (float(v) for v in x)))
+    I['miss'] = float(np.abs(res(x)).max())
+    _IMPACT[kind] = I
+    return I
+
+
+def swing_params(kind, b, th, d, geo):
+    k = KINDS[kind]
+    A = address_params(kind, geo)
+    s = sstep
+    if kind == 'putter':
         # a shoulder rock: arms and putter swing as one pendulum, the head never moves until the ball is on its way
-        psi = -0.5 * math.sin(b * math.pi / 2) + 0.55 * math.sin(clamp(th / 0.8) * math.pi / 2) - 0.03 * sstep(0.8, 1.0, th)
-        sh = -0.06 * b + 0.07 * th
-        pel, lean, roll, drop = 0.0, post, 0.06, 0.05
-        hinge, hub = 0.0, 0.64
-        hy, hp = 0.25 * sstep(0.55, 1.0, th), 1.0 - 0.3 * sstep(0.55, 1.0, th)
-        ptilt = tilt
-    else:
-        # backswing: arms and shoulders take it away together, the wrists set early, the hips resist then turn
-        # (played backwards that is the downswing: hips unwind first, the wrists hold their angle (lag) until late)
-        bb = 0.35 * b + 0.65 * math.sin(b * math.pi / 2)
-        f1 = sstep(0.0, 0.75, th)                             # through the ball and up
-        f2 = sstep(0.62, 0.86, th) - sstep(0.86, 1.0, th)     # the overshoot of the wrap, settling into the held finish
-        psi = -2.35 * bb + 2.45 * math.sin(clamp(th / 0.78) * math.pi / 2) + 0.08 * f2 - 0.12 * sstep(0.78, 1.0, th)
-        hinge = -1.85 * sstep(0.1, 0.62, b) + 2.1 * sstep(0.18, 0.72, th) + 0.15 * f2 - 0.2 * sstep(0.8, 1.0, th)
-        sh = -1.42 * (0.3 * b + 0.7 * sstep(0.0, 1.0, b)) + 1.62 * math.sin(clamp(th / 0.6) * math.pi / 2) + 0.12 * f2 - 0.06 * sstep(0.85, 1.0, th)
-        pel = -0.62 * sstep(0.2, 1.0, b) + 1.15 * math.sin(clamp(th / 0.45) * math.pi / 2) + 0.06 * f2
-        lean = post - 0.05 * b - (post - 0.08) * sstep(0.12, 0.8, th)
-        roll = 0.12 - 0.05 * b - 0.2 * sstep(0.05, 0.6, th) + 0.1 * sstep(0.6, 1.0, th)
-        drop = 0.035 + 0.012 * b - 0.025 * sstep(0.2, 0.9, th)
-        hub = 0.66 - 0.15 * sstep(0.25, 1.0, b) - 0.2 * sstep(0.25, 0.85, th) + 0.03 * sstep(0.85, 1.0, th)
-        hy = -0.15 * b + 1.25 * sstep(0.18, 0.7, th) - 0.05 * f2
-        hp = 0.85 - 0.75 * sstep(0.18, 0.7, th)
-        ptilt = tilt * (1 - 0.3 * sstep(0.2, 0.9, th)) + 0.08 * b
-    hips_y = HIP_Y - drop
-    pose['hips'] = {'rot': (0, 0, 0), 'pos': (0, (hips_y - HIP_Y) / VS, 0)}
-    pose['pelvis'] = {'rot': (lean * 0.85, pel, 0)}
-    pose['torso'] = {'rot': (lean, sh, roll)}
-    stabilise_head(pose, E(0, hy, 0) @ E(hp, 0, 0) @ E(0, 0, -0.05 if not putt else 0))
-    legs(pose, hips_y, 0.02 if putt else 0.07, 0.1)
-    plane = E(0, 0.0 if putt else 0.25 * sstep(0.3, 1.0, th), 0) @ E(-ptilt, 0, 0)
-    hold_club(pose, plane, psi + geo['psi0'], hinge + geo['hinge0'], hub, kind)
-    pose['clubhead'] = {'rot': (tilt, 0, 0), 'pos': (0, -(KINDS[kind]['L'] - 15), 0)}
-    pose['bag'] = {'rot': (0, 0, 0)}
-    return finish(pose)
+        if th <= 0 and d > 0:
+            b = 1 - d
+        return dict(A, psi=-0.5 * math.sin(b * math.pi / 2) + 0.55 * math.sin(clamp(th / 0.8) * math.pi / 2) - 0.03 * s(0.8, 1.0, th),
+                    sh=-0.06 * b + 0.07 * th, hy=0.25 * s(0.55, 1.0, th), hp=1.0 - 0.3 * s(0.55, 1.0, th))
+    keep = lambda sway, lean: A['roll'] + sway / (HEAD_UP * math.cos(lean))       # the side bend that keeps the head over the ball
+
+    def back(b):
+        # a slow one-piece takeaway (arms and shoulders together, the hips following), the wrists set on the way up, the weight
+        # moves to the inside of the back foot, the lead arm stays long, a full shoulder turn against a quieter hip turn
+        t = 0.25 * b + 0.75 * s(0, 1, b)
+        sway, lean = -0.035 * s(0.0, 0.7, b), A['lean'] - 0.04 * b
+        psi, hinge, sh, pel = k['top']
+        return dict(A, psi=psi * t, hinge=hinge * s(0.2, 0.85, b), sh=sh * t, pel=pel * s(0.15, 1.0, b), lean=lean, roll=keep(sway, lean),
+                    drop=A['drop'] + 0.01 * b, lead=s(0.1, 0.6, b), hy=-0.12 * b, ptilt=A['ptilt'] + 0.08 * b, sway=sway)
+    if th <= 0 and d <= 0:
+        return back(b)
+    I = impact_params(kind)
+    if th <= 0:
+        # the downswing starts from the ground: the weight goes to the lead foot and the hips turn first, the shoulders and arms
+        # follow and the wrists hold their angle until late; the back heel comes up as the legs push
+        T = back(1.0)
+        late = clamp((d - 0.3) / 0.7) ** 1.5
+        cur = dict(sway=s(0.0, 0.65, d), pel=0.55 * (1 - (1 - d) ** 2) + 0.45 * d, sh=0.45 * d + 0.55 * d * d, psi=0.25 * d + 0.75 * d * d,
+                   hinge=clamp((d - 0.35) / 0.65) ** 1.6, heel=late, tyaw=late, lead=s(0.45, 1.0, d), hub=s(0.45, 1.0, d))
+        P = {key: lerp(T[key], I[key], cur.get(key, d)) for key in PARAMS}
+        P['roll'] = keep(P['sway'], P['lean']) + 0.02 * d
+        P['hinge'] -= 0.12 * math.sin(math.pi * clamp(d / 0.6))                   # the lag: the angle deepens as the hips pull
+        P['drop'] += 0.02 * math.sin(math.pi * clamp(d / 0.8))                    # sitting into the lead side before pushing up
+        return P
+    # through the ball: the arms reach out to the target, the body keeps turning until it faces the target, the weight ends on the
+    # lead leg with the back foot up on its toe, the side bend goes and the club wraps over the lead shoulder
+    f2 = s(0.62, 0.86, th) - s(0.86, 1.0, th)                                     # the overshoot of the wrap, settling into the held finish
+    up = math.sin(clamp(th / 0.6) * math.pi / 2)
+    P = {key: I[key] for key in PARAMS}
+    P['psi'] = lerp(I['psi'], 2.45, math.sin(clamp(th / 0.78) * math.pi / 2)) + 0.08 * f2 - 0.12 * s(0.78, 1.0, th)
+    P['hinge'] = lerp(I['hinge'], 2.1, s(0.18, 0.72, th)) + 0.15 * f2 - 0.2 * s(0.8, 1.0, th)
+    P['sh'] = lerp(I['sh'], 1.62, up) + 0.12 * f2 - 0.06 * s(0.85, 1.0, th)
+    P['pel'] = lerp(I['pel'], 1.4, math.sin(clamp(th / 0.5) * math.pi / 2)) + 0.06 * f2
+    P['lean'] = lerp(I['lean'], 0.08, s(0.1, 0.8, th))
+    P['roll'] = lerp(I['roll'], -0.03, s(0.05, 0.7, th))
+    P['drop'] = lerp(I['drop'], 0.03, s(0.1, 0.9, th))
+    P['hub'] = lerp(lerp(I['hub'], 0.7, s(0.0, 0.25, th)), 0.49, s(0.3, 0.85, th)) + 0.03 * s(0.85, 1.0, th)
+    P['hy'] = lerp(I['hy'], 1.25, s(0.15, 0.7, th)) - 0.05 * f2
+    P['hp'] = lerp(I['hp'], 0.1, s(0.15, 0.7, th))
+    P['ptilt'] = I['ptilt'] * (1 - 0.3 * s(0.2, 0.9, th))
+    P['pyaw'] = 0.25 * s(0.3, 1.0, th)
+    P['sway'] = lerp(I['sway'], 0.7 * k['stance'], s(0.0, 0.6, th))
+    P['hz'] = lerp(I['hz'], 0.04, s(0.0, 0.6, th))
+    P['heel'] = lerp(I['heel'], 1.2, up)
+    P['tyaw'] = lerp(I['tyaw'], 1.3, up)
+    P['slide'] = 0.04 * s(0.1, 0.7, th)
+    return P
+
+
+def swing_pose(kind, b, th, geo=None, d=0.0):
+    """b: backswing 0..1 (address to the top; played backwards when a swing is called off), d: downswing 0..1 (the top to impact),
+    th: follow-through 0..1 (impact to the finish). d and th take over from b when they are above zero."""
+    geo = geo or club_geometry(kind)
+    return pose_from(kind, swing_params(kind, b, th, d, geo), geo)
+
+
+def down_match(kind):
+    """For each backswing frame, the downswing frame with the arms at the same height: where a downswing from less than full power
+    picks up the strike clip."""
+    geo = club_geometry(kind)
+    out = []
+    for fr in range(25):
+        want = swing_params(kind, fr / 24, 0.0, 0.0, geo)['psi']
+        lo, hi = 0.0, 1.0
+        for _ in range(30):
+            m = (lo + hi) / 2
+            if swing_params(kind, 1.0, 0.0, max(m, 1e-9), geo)['psi'] < want:
+                lo = m
+            else:
+                hi = m
+        out.append(round(lo * 24, 3))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ walk, bash, celebrate
@@ -903,43 +1071,54 @@ def celebrate_pose(fr):
 
 def animate(rig):
     for kind in KINDS:
-        rig.clip(f'swing_{kind}', 49, lambda fr, kind=kind: swing_pose(kind, min(1.0, fr / 24) if fr <= 24 else 0.0, 0.0 if fr <= 24 else (fr - 25) / 24))
+        rig.clip(f'swing_{kind}', 24, lambda fr, kind=kind: swing_pose(kind, fr / 24, 0.0))
+        rig.clip(f'strike_{kind}', 49, lambda fr, kind=kind: swing_pose(kind, 1.0, 0.0, d=fr / 24) if fr <= 24 else swing_pose(kind, 1.0, (fr - 24) / 25))
     rig.clip('walk', 24, walk_pose)
     rig.clip('bash', 19, bash_pose)
     rig.clip('celebrate', 12, celebrate_pose)
 
 
 def meta():
-    kinds = {k: {kk: club_geometry(k)[kk] for kk in ('tilt', 'standDist', 'L', 'drop', 'posture')} for k in KINDS}
+    kinds = {k: {kk: club_geometry(k)[kk] for kk in ('tilt', 'standDist', 'ballX', 'stance', 'L', 'drop', 'posture')} for k in KINDS}
     return {
         'name': 'golfer', 'slots': SLOTS, 'clubSlots': CLUB_SLOTS, 'voxel': VS, 'lodRes': LOD_RES,
         'dims': dict(hipY=HIP_Y, thigh=THIGH, shin=SHIN, foot=FOOT_H, shoulder=SHOULDER_LOCAL, arm=ARM_LEN, upper=UPPER, fore=FORE),
         'kinds': kinds,
         'clips': {
-            **{f'swing_{k}': dict(frames=49, top=24, follow=25, fps=FPS, loop=False) for k in KINDS},
+            # swing: address to the top (frame 24). strike: the top to impact (frame 24) to the finish; match[i] is the strike frame
+            # whose arms are where backswing frame i has them (a downswing from less than full power starts there)
+            **{f'swing_{k}': dict(frames=24, top=24, fps=FPS, loop=False) for k in KINDS},
+            **{f'strike_{k}': dict(frames=49, impact=24, match=down_match(k), fps=FPS, loop=False) for k in KINDS},
             'walk': dict(frames=24, fps=FPS, loop=True), 'bash': dict(frames=19, fps=FPS, loop=False), 'celebrate': dict(frames=12, fps=FPS, loop=True),
         },
     }
 
 
 def report():
-    """Numbers worth checking after a change: elbow bends and fist-to-grip error through the swing."""
+    """Numbers worth checking after a change, through the swing: fist-to-grip error, elbow bends, where the head, the hands and the
+    club head are, and how far each leg is from straight."""
     for kind in KINDS:
         g = club_geometry(kind)
-        out = []
-        for b, th in ((0, 0), (0.5, 0), (1, 0), (0, 0.25), (0, 0.6), (0, 1)):
-            pose = swing_pose(kind, b, th)
+        print(f'{kind}: tilt {g["tilt"]:.3f} standDist {g["standDist"]:.3f} ball x {g["ballX"]:.3f} sole {g["headY"]*100:.1f}cm hands ahead {g["handsX"]*100:.1f}cm girdle {g["girdle"]:.3f}')
+        if kind != 'putter':
+            im = impact_params(kind)
+            print('   impact: ' + ' '.join(f'{key} {im[key]:.3f}' for key in ('psi', 'hinge', 'hub', 'ptilt', 'roll', 'drop', 'miss')))
+        for name, b, d, th in (('address', 0, 0, 0), ('back .5', 0.5, 0, 0), ('top', 1, 0, 0), ('down .5', 1, 0.5, 0), ('down .8', 1, 0.8, 0),
+                               ('impact', 1, 1, 0), ('thru .25', 1, 0, 0.25), ('thru .6', 1, 0, 0.6), ('finish', 1, 0, 1)):
+            pose = swing_pose(kind, b, th, d=d)
             top, tip = world('club', pose).translation, world('clubhead', pose).translation
             ax = (tip - top).normalized()
-            gaps, bends = [], []
+            gaps, bends, reach = [], [], []
             for s in 'LR':
                 h = world(f'forearm{s}', pose) @ Vector((0, -FORE, HZ))
                 v = h - top
                 al = v.dot(ax)
                 gaps.append((v - ax * al).length + (1 if al < -0.02 or al > 0.3 else 0))
                 bends.append(2 * math.acos(min(1, abs(Quaternion(pose[f'forearm{s}']['quat']).w))))
-            out.append(f'b{b} t{th}: gap {max(gaps)*100:.1f}cm elbows {bends[0]:.2f}/{bends[1]:.2f}')
-        print(f'{kind}: tilt {g["tilt"]:.3f} standDist {g["standDist"]:.3f} drop {g["drop"]:.2f} head x {g["headX"]:.3f} | ' + ' | '.join(out))
+                reach.append((world(f'foot{s}', pose).translation - world(f'thigh{s}', pose).translation).length / (THIGH + SHIN))
+            hd, hm = world('head', pose).translation, hands_mid(pose)
+            print(f'   {name:9s} gap {max(gaps)*100:.1f}cm elbows {bends[0]:.2f}/{bends[1]:.2f} head {hd.x:+.2f} {hd.y:.2f} {hd.z:+.2f} hands {hm.x:+.2f} {hm.y:.2f} {hm.z:+.2f}'
+                  f' club head {tip.x:+.2f} {tip.y:.2f} {tip.z:+.2f} shaft {ax.x:+.2f} {ax.y:+.2f} {ax.z:+.2f} legs {reach[0]:.3f}/{reach[1]:.3f}')
 
 
 if __name__ == '__main__':

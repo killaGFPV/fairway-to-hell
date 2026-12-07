@@ -153,7 +153,7 @@ class Scene:
         for name, ob in self.clubs.items():
             ob.hide_render = not name.startswith(f'm_{kind}_')
         g = G.club_geometry(kind)
-        self.ball.location = to_blender((0.0, 0.0214, g['standDist']))
+        self.ball.location = to_blender((g['ballX'], 0.0214, g['standDist']))
 
     def set_clip(self, clip, frame=0):
         """Pose the rig: the actions of one clip on every joint (NLA tracks muted), others at rest."""
@@ -180,7 +180,7 @@ class Scene:
         for ob in self.clubs.values():
             if not inhand:
                 ob.hide_render = True
-        self.ball.hide_render = not (clip or '').startswith('swing')
+        self.ball.hide_render = not (clip or '').startswith(('swing', 'strike'))
 
     def camera(self, eye, target, ortho=None, lens=50):
         c = self.cam
@@ -297,38 +297,39 @@ def face(S, out, tag):
 
 def hands(S, out, tag):
     files = []
-    for kind, fr in (('iron', 0), ('iron', 12), ('iron', 24), ('iron', 49), ('wood', 0), ('putter', 0)):
-        S.set_clip(f'swing_{kind}', fr); S.set_kind(kind)
+    for kind, clip, fr in (('iron', 'swing', 0), ('iron', 'swing', 12), ('iron', 'swing', 24), ('iron', 'strike', 49), ('wood', 'swing', 0), ('putter', 'swing', 0)):
+        S.set_clip(f'{clip}_{kind}', fr); S.set_kind(kind)
         hp = (S.world('forearmL', (0, -0.405, 0.012)) + S.world('forearmR', (0, -0.405, 0.012))) / 2
         for d in ((-1, 0.3, 0.5), (0.2, 0.25, 1)):
             e = hp + Vector(to_blender(d)) * 1.5
             S.camera(e, hp, ortho=0.45)
-            files.append(S.render(os.path.join(out, f'_t_h{kind}{fr}{d[0]}.png'), 300, 300))
+            files.append(S.render(os.path.join(out, f'_t_h{kind}{clip}{fr}{d[0]}.png'), 300, 300))
     tile(files, 4, os.path.join(out, f'golfer-hands{tag}.png'))
 
 
-CLIPS = {'swing_wood': 49, 'swing_iron': 49, 'swing_putter': 49, 'walk': 24, 'bash': 19, 'celebrate': 12}
+# the swing sheets run the backswing clip and then the strike clip (the downswing to impact at frame 24, then the follow-through)
+CLIPS = {'swing_wood': 24, 'swing_iron': 24, 'swing_putter': 24, 'walk': 24, 'bash': 19, 'celebrate': 12}
 
 
 def sheet(S, clip, out, tag, n=12):
     frames = CLIPS[clip]
     if clip.startswith('swing'):
-        fl = [0, 6, 12, 18, 24, 27, 30, 34, 38, 43, 49]
         kind = clip.split('_')[1]
+        fl = [(clip, fr) for fr in (0, 8, 16, 24)] + [(f'strike_{kind}', fr) for fr in (8, 14, 19, 24, 27, 31, 37, 49)]
     elif clip == 'walk':
-        fl = list(range(0, 24, 2))
+        fl = [(clip, fr) for fr in range(0, 24, 2)]
         kind = 'iron'
     else:
-        fl = sorted(set(round(i * frames / (n - 1)) for i in range(n)))
+        fl = [(clip, fr) for fr in sorted(set(round(i * frames / (n - 1)) for i in range(n)))]
         kind = 'iron'
     files = []
     for view in ('side', 'q34', 'front'):
-        for fr in fl:
-            S.set_clip(clip, fr); S.set_kind(kind)
-            S.set_clip(clip, fr)
+        for c, fr in fl:
+            S.set_clip(c, fr); S.set_kind(kind)
+            S.set_clip(c, fr)
             e, t = VIEWS[view]
             S.camera(gv(*e), gv(t[0], 1.0, t[2] + (0.4 if clip.startswith('swing') else 0)), ortho=2.9 if clip != 'walk' else 2.3)
-            files.append(S.render(os.path.join(out, f'_t_{clip}{view}{fr}.png'), 260, 320))
+            files.append(S.render(os.path.join(out, f'_t_{c}{view}{fr}.png'), 260, 320))
     tile(files, len(fl), os.path.join(out, f'golfer-clip-{clip}{tag}.png'))
 
 

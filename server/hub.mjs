@@ -13,7 +13,7 @@ import { sanitizeLook, defaultLook } from '../src/looks.js';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';          // no I/O: they look like 1/0
 const MAX_NAME = 16;
 const POSE_NUM = ['h', 'x', 'z', 'yw', 'b', 'th', 'ws', 'bx', 'by', 'bz', 'st'];
-const POSE_FLAG = ['bs', 'cel', 'dead', 'bh'];
+const POSE_FLAG = ['bs', 'cel', 'dead', 'bh', 'd'];
 const POSE_PER_SEC = 40;
 
 const cleanName = (s) => String(s ?? '').replace(/[\u0000-\u001f<>&"'`]/g, '').trim().slice(0, MAX_NAME);

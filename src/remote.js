@@ -51,7 +51,7 @@ export function applyPoseToGolfer(g, p, dt, smooth = { back: 0, through: 0 }) {
     const k = 1 - Math.exp(-dt * 28);
     smooth.back += (p.b - smooth.back) * k;
     smooth.through += (p.th - smooth.through) * k;
-    g.setSwing(smooth.back, smooth.through);
+    g.setSwing(smooth.back, smooth.through, !!p.d);
   } else if (p.m === 'walk') { g.walk(p.ws || 12); smooth.back = smooth.through = 0; }
   else { g.idle(); smooth.back = smooth.through = 0; }
 }
