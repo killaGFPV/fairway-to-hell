@@ -9,6 +9,7 @@
  *   lodScale     – scales terrain LOD distances (smaller = coarser terrain sooner)
  *   cullScale    – scales the draw distance
  *   shadowScale  – scales the shadow map resolution
+ *   relief       – false drops the 2 cm ground relief (the ray walk in the terrain shader)
  */
 export const PERF_LEVELS = [
   { name: 'Full', shadowEvery: 1, prCap: 99, msaa: 4, lodScale: 1.0, cullScale: 1.0, shadowScale: 1 },
@@ -17,8 +18,8 @@ export const PERF_LEVELS = [
   { name: 'MSAA x2', shadowEvery: 2, prCap: 1.25, msaa: 2, lodScale: 1.0, cullScale: 1.0, shadowScale: 1 },
   { name: 'Tighter LOD', shadowEvery: 2, prCap: 1.25, msaa: 2, lodScale: 0.72, cullScale: 0.85, shadowScale: 1, charLod: 1 },
   { name: 'Res 1.0', shadowEvery: 3, prCap: 1.0, msaa: 2, lodScale: 0.72, cullScale: 0.85, shadowScale: 0.5, charLod: 1 },
-  { name: 'No MSAA', shadowEvery: 3, prCap: 1.0, msaa: 0, lodScale: 0.55, cullScale: 0.7, shadowScale: 0.5, charLod: 2 },
-  { name: 'Res 0.8', shadowEvery: 4, prCap: 0.8, msaa: 0, lodScale: 0.5, cullScale: 0.6, shadowScale: 0.5, charLod: 2 },
+  { name: 'No MSAA', shadowEvery: 3, prCap: 1.0, msaa: 0, lodScale: 0.55, cullScale: 0.7, shadowScale: 0.5, charLod: 2, relief: false },
+  { name: 'Res 0.8', shadowEvery: 4, prCap: 0.8, msaa: 0, lodScale: 0.5, cullScale: 0.6, shadowScale: 0.5, charLod: 2, relief: false },
 ];
 
 export class PerfGovernor {

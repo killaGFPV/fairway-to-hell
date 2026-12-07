@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { clamp, lerp, mulberry32, wrapAngle } from './util.js';
-import { makeVoxelMaterial, voxelUniforms, windUniforms, setVoxelDetail } from './voxel.js';
+import { makeVoxelMaterial, voxelUniforms, windUniforms, reliefUniforms, setVoxelDetail } from './voxel.js';
 import { Abyss } from './abyss.js';
 import { Terrain, SURF, SURF_PROPS, surfProps } from './terrain.js';
 import { speedText } from './speeds.js';
@@ -42,11 +42,12 @@ import { weatherOf, describeWeather, cleanWeather } from './weather.js';
 import { RecordsUI } from './recordsui.js';
 
 // cell = terrain voxel size in metres (v0.2 halved all of these: 4x the voxel columns).
+// relief = size in metres of the small voxels the ground's surface is drawn with (shader only, see voxel.js); 0 = plain flat tops.
 // sub  = model voxel subdivision per axis (2 => 8x the voxels in every character and prop).
 const QUALITY = {
-  low: { label: 'Performance', cell: 0.4, sub: 1, shadow: 1024, extent: 70, bloom: false, pr: 1, msaa: 0, terrainShadows: false, cull: 280, propCull: 220, lodHi: 40, lodFar: 120, rebuildMs: 3 },
-  high: { label: 'High', cell: 0.25, sub: 2, shadow: 2048, extent: 75, bloom: true, pr: 1.5, msaa: 4, terrainShadows: true, cull: 340, propCull: 260, lodHi: 55, lodFar: 170, rebuildMs: 3 },
-  ultra: { label: 'Ultra Voxel', cell: 0.175, sub: 2, shadow: 4096, extent: 85, bloom: true, pr: 1.75, msaa: 4, terrainShadows: true, cull: 360, propCull: 280, lodHi: 60, lodFar: 180, rebuildMs: 2.5 },
+  low: { label: 'Performance', cell: 0.4, relief: 0, sub: 1, shadow: 1024, extent: 70, bloom: false, pr: 1, msaa: 0, terrainShadows: false, cull: 280, propCull: 220, lodHi: 40, lodFar: 120, rebuildMs: 3 },
+  high: { label: 'High', cell: 0.25, relief: 0.02, sub: 2, shadow: 2048, extent: 75, bloom: true, pr: 1.5, msaa: 4, terrainShadows: true, cull: 340, propCull: 260, lodHi: 55, lodFar: 170, rebuildMs: 3 },
+  ultra: { label: 'Ultra Voxel', cell: 0.175, relief: 0.02, sub: 2, shadow: 4096, extent: 85, bloom: true, pr: 1.75, msaa: 4, terrainShadows: true, cull: 360, propCull: 280, lodHi: 60, lodFar: 180, rebuildMs: 2.5 },
 };
 
 const TOP_HOLD = 0.3;         // seconds the power meter waits at 100% for the second click before the swing cancels itself
@@ -130,6 +131,8 @@ class Game {
     this.perfLevel = PERF_LEVELS[0];
     this.perf = new PerfGovernor({ targetFps: 60, onChange: (i, lv) => this.applyPerf(lv) });
     this.perf.enabled = new URLSearchParams(location.search).get('perf') !== 'off';   // ?perf=off pins the preset (benchmarking)
+    this.reliefOn = new URLSearchParams(location.search).get('relief') !== 'off';     // ?relief=off draws the ground with plain flat tops (comparing)
+    this.applyRelief();
     this.statsLogT = 0;
 
     const savedWind = localStorage.getItem('fth_wind');
@@ -1761,7 +1764,14 @@ class Game {
       this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose();
     }
     this.sky.setShadowQuality(Math.max(512, Math.round(this.q.shadow * lv.shadowScale)), this.q.extent);
+    this.applyRelief();
     this.cullT = 0;                          // re-evaluate LOD / draw distance immediately
+  }
+
+  /** Ground relief: on at the size the quality preset asks for, unless the frame-rate governor has shed it. */
+  applyRelief() {
+    const on = this.reliefOn && this.q.relief > 0 && this.perfLevel.relief !== false;
+    reliefUniforms.uRelief.value.set(this.q.relief || 0.02, on ? 1 : 0);
   }
 
   applyPr() {

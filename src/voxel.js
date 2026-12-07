@@ -5,6 +5,13 @@ import { hexToRgb, hash2 } from './util.js';
 export const voxelUniforms = { uTime: { value: 0 } };
 /** Current wind (world x,z in m/s): drives foliage sway in materials created with { sway: true }. */
 export const windUniforms = { uWind: { value: new THREE.Vector2() } };
+/**
+ * Ground relief (materials created with { relief: true }): uRelief = (size of a relief voxel in metres, strength 0..1: 0 switches it off),
+ * uSun = direction to the sun, which decides which way the little shadows fall.
+ */
+export const reliefUniforms = { uRelief: { value: new THREE.Vector2(0.02, 1) }, uSun: { value: new THREE.Vector3(-0.45, 0.78, 0.42).normalize() } };
+/** Relief depth is stored per vertex in one byte: 255 = this many metres. */
+export const RELIEF_MAX = 0.1;
 
 /** Texture ids (3 bits) packed into the vertex alpha byte. */
 export const TEX = { NONE: 0, GRASS: 1, ROCK: 2, SAND: 3, WOOD: 4, LAVA: 5, STONE: 6, LEAF: 7 };
@@ -24,21 +31,30 @@ export const detail = (mult = 1) => Math.max(1, Math.round(VOX_SUB * mult));
  *  - `vcol` attribute: sRGB bytes (r,g,b) + packed byte (corner/texture/glow). Decoded in-shader (4 bytes/vertex).
  *  - procedural textures per texture id: grass blades, cracked rock, sand ripples, bark grain, flowing lava, brick, leaves.
  *  - per-voxel edge bevel shading that fades out with distance (no moire).
+ *  - { relief: true }: upward faces are drawn as a field of small voxel columns of uneven height (the `vrl` attribute says how
+ *    deep, so rough can be shaggy and a green dead flat). The columns are ray-marched in the fragment shader: no extra geometry.
  */
 export function makeVoxelMaterial(opts = {}) {
-  const { bevel = 1, sway = false, ...rest } = opts;
+  const { bevel = 1, sway = false, relief = false, ...rest } = opts;
   const m = new THREE.MeshLambertMaterial(rest);
   if (sway) m.defines = { SWAY: 1 };
+  if (relief) m.defines = { ...m.defines, RELIEF: 1 };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = voxelUniforms.uTime;
     shader.uniforms.uWind = windUniforms.uWind;
     shader.uniforms.uBevel = { value: bevel };
+    shader.uniforms.uRelief = reliefUniforms.uRelief;
+    shader.uniforms.uSun = reliefUniforms.uSun;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 uniform float uTime;
 uniform vec2 uWind;
 #ifdef SWAY
 attribute vec4 vsl;      // leaf voxels: x = per-voxel random seed, y = voxel size (x0.5 m), z = the axis its outward face lies on
+#endif
+#ifdef RELIEF
+attribute float vrl;     // depth of the ground relief on this face, 0..1 of RELIEF_MAX
+varying float vRel;
 #endif
 attribute vec4 vcol;
 varying vec4 vCol;
@@ -53,6 +69,9 @@ vUV = vec2(mod(ai, 2.0), mod(floor(ai / 2.0), 2.0));
 float texId = mod(floor(ai / 4.0), 8.0);
 vTex = texId;
 vCol = vec4(pow(vcol.rgb, vec3(2.2)), floor(ai / 32.0) / 7.0);
+#ifdef RELIEF
+vRel = vrl * ${RELIEF_MAX.toFixed(3)};
+#endif
 #ifdef SWAY
 {
   // Trees in the wind: the trunk and canopy lean only a little; the LEAVES rustle. (A big slow coherent sway of the whole
@@ -113,7 +132,22 @@ float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-float fbm2(vec2 p){ return vnoise(p) * 0.5 + vnoise(p * 2.1) * 0.3 + vnoise(p * 4.3) * 0.2; }`)
+float fbm2(vec2 p){ return vnoise(p) * 0.5 + vnoise(p * 2.1) * 0.3 + vnoise(p * 4.3) * 0.2; }
+#ifdef RELIEF
+uniform vec2 uRelief;
+uniform vec3 uSun;
+varying float vRel;
+// The broad shape of the relief, in blocks of four relief voxels: clumps of grass, slabs of rock (sand has none: its ripples are finer).
+float relB(vec2 b, float tx){ return (tx > 2.5 && tx < 3.5) ? 0.5 : hash12(b + 17.0); }
+// How high relief voxel c stands: 1 = flush with the face, 0 = a full relief depth below it.
+float relH(vec2 c, float tx){
+  float a = hash12(c);
+  if (tx > 2.5 && tx < 3.5) return 0.5 + 0.34 * sin((c.x * 0.8 + c.y * 0.55) * 0.84) + 0.16 * a;       // sand: raked ripples
+  float b = relB(floor(c * 0.25), tx);
+  if (tx > 1.5 && tx < 2.5) return 0.5 * b + 0.32 * hash12(floor(c * 0.5) + 5.0) + 0.18 * a;          // rock: broken slabs
+  return 0.55 * a + 0.45 * b;                                                                       // grass: tufts
+}
+#endif`)
       .replace('#include <color_fragment>', `
 vec3 an = abs(vON);
 bool sideFace = an.y < 0.5;
@@ -124,6 +158,66 @@ float tx = vTex;
 // Metres covered by one pixel. Procedural texture detail is far smaller than that in the distance (and when the
 // iso camera is zoomed out), so skip the ~10 noise evaluations there: most pixels on screen are 'far'.
 float pixM = length(fwidth(vLP));
+#ifdef RELIEF
+// Ground relief: this face is the top of a field of small voxel columns, each sunk by its own amount. Walk the view ray through
+// the columns (a 2D grid walk, exact) to the one it lands on, then shade that voxel: its top or one of its walls. Further off,
+// where those voxels are smaller than a pixel, only their clumps are shaded (no ray walk), and beyond that just the average.
+vec3 relN = vec3(0.0);               // world normal of the wall that was hit (zero: a top)
+float relM = 1.0;
+if (vRel > 0.0004 && !sideFace && uRelief.y > 0.0) {
+  float vox = uRelief.x;
+  float near = 1.0 - smoothstep(0.5, 1.3, pixM / vox);                   // gone before a relief voxel shrinks to a pixel
+  float mid = 1.0 - smoothstep(0.5, 1.5, pixM / (vox * 4.0));            // ...and the clumps before they do
+  float ampK = min(vRel / 0.03, 1.0);
+  float sunK = length(uSun.xz) / max(uSun.y, 0.2) * vRel / vox;           // how far a step of one full relief depth throws its shadow, in voxels
+  vec2 sd = vec2(uSun.x < 0.0 ? -1.0 : 1.0, uSun.z < 0.0 ? -1.0 : 1.0), sw = abs(uSun.xz) / max(abs(uSun.x), abs(uSun.z));
+  float shade = 1.0 - 0.2 * ampK;                                        // what the relief averages to, for the distance
+  if (mid > 0.0 && near < 1.0) {
+    vec2 b = floor(vGP.xz / (vox * 4.0));
+    float hb = relB(b, tx);
+    float sh = clamp((max(relB(b + vec2(sd.x, 0.0), tx) * sw.x, relB(b + vec2(0.0, sd.y), tx) * sw.y) - hb) * 0.45 * sunK * 0.25, 0.0, 1.0);
+    shade = mix(shade, (1.0 - 0.5 * ampK * (0.8 - hb)) * (1.0 - 0.3 * sh), mid);
+  }
+  if (near > 0.0) {
+    vec3 rd = isOrthographic ? -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(vGP - cameraPosition);
+    float hl = length(rd.xz);
+    vec2 s = vGP.xz / vox, c = floor(s), dir = vec2(0.0), stp = vec2(1.0);
+    float hh = relH(c, tx), t = 0.0, ax = 0.0, slope = 1.0;                // ax: 0 = landed on a top, 1 = an x wall, 2 = a z wall
+    if (hl > 1e-4 && rd.y < 0.0) {
+      dir = rd.xz / hl;
+      slope = (-rd.y / hl) * vox / vRel;                                  // relief depths descended per voxel travelled
+      stp = vec2(dir.x < 0.0 ? -1.0 : 1.0, dir.y < 0.0 ? -1.0 : 1.0);
+      vec2 inv = 1.0 / max(abs(dir), vec2(1e-4));
+      vec2 tM = (0.5 + stp * (c + 0.5 - s)) * inv;
+      bool hit = false;
+      for (int i = 0; i < 14; i++) {
+        float D = 1.0 - hh;
+        if (t * slope >= D) { hit = true; break; }                        // entered below this column's top: its wall
+        if (min(tM.x, tM.y) * slope >= D) { t = D / slope; ax = 0.0; hit = true; break; }   // came down on its top
+        if (tM.x < tM.y) { t = tM.x; tM.x += inv.x; c.x += stp.x; ax = 1.0; }
+        else { t = tM.y; tM.y += inv.y; c.y += stp.y; ax = 2.0; }
+        hh = relH(c, tx);
+      }
+      if (!hit) ax = 0.0;
+    }
+    float sn;
+    if (ax < 0.5) {
+      // a top: lower voxels sit among taller neighbours, and a taller neighbour on the sunny side shades it
+      float sh = clamp((max(relH(c + vec2(sd.x, 0.0), tx) * sw.x, relH(c + vec2(0.0, sd.y), tx) * sw.y) - hh) * sunK, 0.0, 1.0);
+      sn = (1.0 - 0.2 * ampK * (1.0 - hh)) * (1.0 - 0.28 * sh);
+    } else {
+      // a wall: darker towards its foot. Shallow relief (mown grass) only hints at its walls; deep relief shows them properly.
+      float wk = 0.8 * ampK;
+      sn = mix(1.0, (ax < 1.5 ? (stp.x > 0.0 ? 0.84 : 0.9) : (stp.y > 0.0 ? 0.82 : 0.94)) * (1.0 - 0.25 * t * slope), wk);
+      relN = (ax < 1.5 ? vec3(-stp.x, 0.0, 0.0) : vec3(0.0, 0.0, -stp.y)) * near * wk;
+    }
+    sn *= 0.95 + 0.1 * hash12(c + 3.7);
+    shade = mix(shade, sn, near);
+    tuv = mix(tuv, (s + dir * t) * vox, near);
+  }
+  relM = shade;
+}
+#endif
 if (pixM > 0.06) {
   texM = 0.95;
   lavaHot = (tx > 4.5 && tx < 5.5) ? 0.35 : 0.0;
@@ -170,6 +264,9 @@ if (pixM > 0.06) {
   float n = vnoise(tuv * 24.0) * 0.6 + vnoise(tuv * 62.0) * 0.4;
   texM = 0.84 + 0.5 * n + 0.3 * step(0.93, hash12(floor(tuv * 42.0)));
 }
+#ifdef RELIEF
+texM *= relM;
+#endif
 {
   vec2 ev = min(vUV, 1.0 - vUV);
   float ed = min(ev.x, ev.y);
@@ -178,6 +275,10 @@ if (pixM > 0.06) {
   texM *= mix(1.0, 0.74 + 0.26 * smoothstep(0.0, 0.11, ed), strength);
 }
 diffuseColor.rgb *= vCol.rgb * texM;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef RELIEF
+if (relN.x != 0.0 || relN.z != 0.0) normal = normalize((viewMatrix * vec4(normalize(vec3(relN.x, 1.0 - abs(relN.x) - abs(relN.z), relN.z)), 0.0)).xyz);
+#endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   float fl = 0.8 + 0.2 * sin(uTime * 2.3 + vGP.x * 0.9 + vGP.z * 0.7) * sin(uTime * 1.3 + vGP.z * 0.5 + vGP.y);

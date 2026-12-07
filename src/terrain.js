@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, hash2, hexToRgb } from './util.js';
-import { makeVoxelMaterial, packA, TEX } from './voxel.js';
+import { makeVoxelMaterial, packA, TEX, RELIEF_MAX } from './voxel.js';
 import { SPEED_DEFAULTS, greenRoll, fairwayRoll, fairwayBounce, cleanSpeeds, FRINGE_PER_GREEN } from './speeds.js';
 export { SPEED_DEFAULTS };
 
@@ -44,6 +44,10 @@ export function surfProps(speeds) {
 
 const DIRT = hexToRgb(0x6a4a34);
 const SURF_TEX = [TEX.GRASS, TEX.GRASS, TEX.GRASS, TEX.SAND, TEX.GRASS, TEX.GRASS, TEX.GRASS, TEX.LAVA, TEX.ROCK, TEX.ROCK, TEX.NONE];
+// Depth of the ground relief per surface, in metres: how far the small voxels that make up the top of a column may sink below it.
+// Mown grass is close to flat and a green perfectly so; rough is shaggy, charred rough and rock broken up.
+export const SURF_RELIEF = [/* FAIRWAY */ 0.007, /* ROUGH */ 0.034, /* DEEP */ 0.07, /* SAND */ 0.022, /* GREEN */ 0, /* FRINGE */ 0.004, /* TEE */ 0.005, /* LAVA */ 0, /* SCORCH */ 0.045, /* ROCK */ 0.06, /* CUP */ 0];
+const REL = SURF_RELIEF.map((m) => Math.round((m / RELIEF_MAX) * 255));
 const CHUNK = 32;
 
 // Scratch buffers sized for the worst case of one chunk (20 verts/column).
@@ -51,13 +55,15 @@ const MAXV = CHUNK * CHUNK * 20;
 const sPos = new Float32Array(MAXV * 3);
 const sNor = new Int8Array(MAXV * 3);
 const sCol = new Uint8Array(MAXV * 4);
+const sRel = new Uint8Array(MAXV);
 const sIdx = new Uint16Array(CHUNK * CHUNK * 30);
 
 let vc = 0, ic = 0;     // write cursors into the scratch buffers (one chunk is meshed at a time)
 
 /** Append one quad (4 vertices, 2 triangles) to the scratch buffers. Allocation-free: this runs millions of times. */
-function quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nxn, nyn, nzn, col, b0, b1, b2, b3, tex) {
+function quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nxn, nyn, nzn, col, b0, b1, b2, b3, tex, rel = 0) {
   const p = vc * 3, c4 = vc * 4;
+  sRel[vc] = sRel[vc + 1] = sRel[vc + 2] = sRel[vc + 3] = rel;
   sPos[p] = ax; sPos[p + 1] = ay; sPos[p + 2] = az;
   sPos[p + 3] = bx; sPos[p + 4] = by; sPos[p + 5] = bz;
   sPos[p + 6] = cx; sPos[p + 7] = cy; sPos[p + 8] = cz;
@@ -88,7 +94,7 @@ export class Terrain {
     this.vstep = d.vstep || 0.0625;
     this.shadows = !!opts.shadows;
     this.group = new THREE.Group();
-    this.material = makeVoxelMaterial({ bevel: 0.55 });
+    this.material = makeVoxelMaterial({ bevel: 0.55, relief: true });
     this.cx = Math.ceil(this.nx / CHUNK);
     this.cz = Math.ceil(this.nz / CHUNK);
     this.chunks = new Array(this.cx * this.cz);
@@ -371,7 +377,7 @@ export class Terrain {
         const x0 = ox + i * cell, x1 = x0 + cell, z0 = oz + j * cell, z1 = z0 + cell;
         if (h < minY) minY = h; if (h > maxY) maxY = h;
         // top: (x0,z0),(x0,z1),(x1,z1),(x1,z0)
-        quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, 0, 1, 0, col, 1, 1, 1, 1, SURF_TEX[s]);
+        quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, 0, 1, 0, col, 1, 1, 1, 1, SURF_TEX[s], REL[s]);
 
         const side = (nh, kind) => {
           if (nh >= h) return;
@@ -407,6 +413,7 @@ export class Terrain {
     geo.setAttribute('position', new THREE.BufferAttribute(sPos.slice(0, vc * 3), 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(sNor.slice(0, vc * 3), 3, true));
     geo.setAttribute('vcol', new THREE.BufferAttribute(sCol.slice(0, vc * 4), 4, true));
+    geo.setAttribute('vrl', new THREE.BufferAttribute(sRel.slice(0, vc), 1, true));
     geo.setIndex(new THREE.BufferAttribute(sIdx.slice(0, ic), 1));
     geo.computeBoundingSphere();
 
@@ -441,7 +448,7 @@ export class Terrain {
         const idx = cj_ * nx + ci_, surf = this.surf[idx];
         const col = this.colorAt(ci_, cj_, surf, H[idx]);
         const x0 = ox + bi * s * cell, x1 = x0 + s * cell, z0 = oz + bj * s * cell, z1 = z0 + s * cell;
-        quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, 0, 1, 0, col, 1, 1, 1, 1, SURF_TEX[surf]);
+        quad(x0, h, z0, x0, h, z1, x1, h, z1, x1, h, z0, 0, 1, 0, col, 1, 1, 1, 1, SURF_TEX[surf], REL[surf]);
         const side = (lo, kind) => {
           if (lo >= h) return;
           const t = clamp((h - lo) / 0.7, 0, 1) * 0.85;
@@ -475,6 +482,7 @@ export class Terrain {
     geo.setAttribute('position', new THREE.BufferAttribute(sPos.slice(0, vc * 3), 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(sNor.slice(0, vc * 3), 3, true));
     geo.setAttribute('vcol', new THREE.BufferAttribute(sCol.slice(0, vc * 4), 4, true));
+    geo.setAttribute('vrl', new THREE.BufferAttribute(sRel.slice(0, vc), 1, true));
     geo.setIndex(new THREE.BufferAttribute(sIdx.slice(0, ic), 1));
     geo.computeBoundingSphere();
     return geo;

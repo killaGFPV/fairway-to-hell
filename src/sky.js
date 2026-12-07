@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reliefUniforms } from './voxel.js';
 
 const SKY_VERT = /* glsl */`
 varying vec3 vDir;
@@ -213,6 +214,7 @@ export class Sky {
     u.uFog.value.copy(toColor(p.fogColor));
     this.sunDir.set(...p.sunDir).normalize();
     u.uSunDir.value.copy(this.sunDir);
+    reliefUniforms.uSun.value.copy(this.sunDir);
     u.uSunCol.value.copy(toColor(p.sunColor));
     this.sun.color.copy(toColor(p.sunColor)); this.sun.intensity = p.sunIntensity;
     this.hemi.color.copy(toColor(p.hemiSky)); this.hemi.groundColor.copy(toColor(p.hemiGround));
